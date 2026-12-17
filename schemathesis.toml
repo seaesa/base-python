@@ -1,0 +1,32 @@
+# Contract fuzzing (scripts/fuzz.sh): no 5xx, every response matches openapi.json.
+# Turn a check off per operation with the reason, never globally.
+max-failures = 50
+
+[generation]
+max-examples = 25
+# Every text field refuses U+0000 (Postgres text cannot store it; tests/core/test_schemas.py).
+allow-x00 = false
+
+[[operations]]
+# A schema-valid body can still hold a wrong current password, an unknown token or a
+# spent one-time link; refusing those is the contract, not a bug.
+include-operation-id = ["change_password", "refresh_token", "verify_email", "reset_password"]
+checks.positive_data_acceptance.enabled = false
+
+[[operations]]
+# EmailStr refuses special-use domains (`.test`, `.invalid`) that JSON Schema `format: email`
+# allows; the generator picks them, a real address never is one.
+include-operation-id = ["resend_verification", "forgot_password", "invite_user", "register", "login"]
+checks.positive_data_acceptance.enabled = false
+
+[[operations]]
+# Every PATCH field is optional, so a body that leaves one out is valid; the coverage phase
+# still makes the field required to build a "negative" case and expects a refusal.
+include-operation-id = ["update_task", "update_me", "administer_user"]
+checks.negative_data_rejection.enabled = false
+
+[[operations]]
+# The part's content type must be one of files.service.ALLOWED_TYPES (415 otherwise), which
+# multipart OpenAPI cannot express for a generated part.
+include-operation-id = ["upload_file"]
+checks.positive_data_acceptance.enabled = false

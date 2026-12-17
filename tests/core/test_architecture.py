@@ -57,6 +57,7 @@ def test_every_module_is_covered_by_the_layer_contract() -> None:
 SUPPRESSION_REASON = {
     "noqa": re.compile(r"(?:^|\s)# noqa: [A-Z0-9, ]+ -- \S"),
     "type: ignore": re.compile(r"^# type: ignore\[[\w, -]+\]  # \S"),
+    "pyright: ignore": re.compile(r"# pyright: ignore\[\w+(?:, \w+)*\] -- \S"),
 }
 
 
@@ -79,6 +80,38 @@ def test_every_suppression_says_why() -> None:
         if marker in comment and not pattern.search(comment)
     ]
     assert not violations, (
-        "Write `# noqa: <code> -- <why>` or `# type: ignore[<code>]  # <why>`:\n"
-        + "\n".join(violations)
+        "Write `# noqa: <code> -- <why>`, `# type: ignore[<code>]  # <why>` or\n"
+        "`# pyright: ignore[<rule>] -- <why>`:\n" + "\n".join(violations)
     )
+
+
+# The same limits the TypeScript bases hold (max-lines, max-lines-per-function).
+MAX_FILE_LINES = 300
+MAX_FUNCTION_LINES = 60
+
+
+def _source_files() -> Iterator[Path]:
+    yield from (MODULES_DIR.parents[1] / "app").rglob("*.py")
+
+
+def test_files_stay_short() -> None:
+    """A file past the limit holds more than one job: split it by what it does."""
+    long_files = [
+        f"{path.name}: {count}"
+        for path in _source_files()
+        if (count := sum(1 for line in path.read_text().splitlines() if line.strip()))
+        > MAX_FILE_LINES
+    ]
+    assert not long_files, long_files
+
+
+def test_functions_stay_short() -> None:
+    """A function past the limit does several steps: name each step as its own function."""
+    long_functions = [
+        f"{path.name}:{node.lineno} {node.name}"
+        for path in _source_files()
+        for node in ast.walk(ast.parse(path.read_text()))
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        and (node.end_lineno or node.lineno) - node.lineno + 1 > MAX_FUNCTION_LINES
+    ]
+    assert not long_functions, long_functions

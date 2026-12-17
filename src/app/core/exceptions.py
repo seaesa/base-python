@@ -1,14 +1,13 @@
 from http import HTTPStatus
-from typing import Any
 
 import structlog
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import IntegrityError
-from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.exceptions import HTTPException as StarletteHTTPException  # noqa: TID251 -- the handler that maps it
 
-from app.shared.schemas import ErrorCode, ErrorResponse, FieldError
+from app.shared.schemas import ErrorCode, ErrorParam, ErrorResponse, FieldError
 
 PROBLEM_JSON = "application/problem+json"
 
@@ -35,7 +34,7 @@ class AppError(Exception):
         *,
         code: ErrorCode | None = None,
         field: str | None = None,
-        params: dict[str, Any] | None = None,
+        params: dict[str, ErrorParam] | None = None,
         headers: dict[str, str] | None = None,
     ) -> None:
         self.message = message or self.message
@@ -114,7 +113,7 @@ def _error(
     )
 
 
-def _json_safe(ctx: dict[str, Any] | None) -> dict[str, Any] | None:
+def _json_safe(ctx: dict[str, object] | None) -> dict[str, ErrorParam] | None:
     """Keep primitive ctx values (min_length, ge, …); drop exceptions/objects."""
     if not ctx:
         return None
@@ -142,7 +141,9 @@ def register_exception_handlers(app: FastAPI) -> None:
             if exc.status_code == status.HTTP_404_NOT_FOUND
             else ErrorCode.HTTP_ERROR
         )
-        return _error(exc.status_code, code, str(exc.detail), request=request)
+        return _error(
+            exc.status_code, code, str(exc.detail), request=request, headers=dict(exc.headers or {})
+        )
 
     @app.exception_handler(IntegrityError)
     async def _integrity_error(request: Request, exc: IntegrityError) -> JSONResponse:
@@ -181,7 +182,7 @@ def register_exception_handlers(app: FastAPI) -> None:
 
 
 # Attach to routers so the shared error shape is part of the OpenAPI contract.
-ERROR_RESPONSES: dict[int | str, dict[str, Any]] = {
+ERROR_RESPONSES: dict[int | str, dict[str, object]] = {
     status.HTTP_400_BAD_REQUEST: {"model": ErrorResponse},
     status.HTTP_401_UNAUTHORIZED: {"model": ErrorResponse},
     status.HTTP_403_FORBIDDEN: {"model": ErrorResponse},

@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from dishka.integrations.fastapi import setup_dishka
@@ -6,12 +6,12 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.core.config import Settings, get_settings
-from app.core.exceptions import ERROR_RESPONSES, register_exception_handlers
+from app.core.exceptions import ERROR_RESPONSES, PROBLEM_JSON, register_exception_handlers
 from app.core.ioc import create_container
 from app.core.logging import configure_logging
 from app.core.metrics import METRICS_PATH, MetricsMiddleware, metrics_response
 from app.core.observability import init_error_reporting
-from app.core.openapi import generate_operation_id
+from app.core.openapi import document_problem_errors, generate_operation_id
 from app.core.request_id import RequestIdMiddleware
 from app.core.security import TokenEncoder
 from app.modules import MODULE_ROUTERS
@@ -25,7 +25,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     tokens = TokenEncoder(settings)
 
     @asynccontextmanager
-    async def lifespan(app: FastAPI) -> AsyncIterator[None]:
+    async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         yield
         await app.state.dishka_container.close()
 
@@ -60,6 +60,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         # Added last, so metrics wrap every other middleware and count error responses too.
         app.add_middleware(MetricsMiddleware, routes=app.routes)
 
+    document_problem_errors(app, PROBLEM_JSON)
     setup_dishka(create_container(settings, tokens), app)
     return app
 

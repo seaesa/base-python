@@ -30,17 +30,21 @@ dependencies = [
 ]
 
 [build-system]
-requires = ["uv_build>=0.12.13,<0.13.0"]
+requires = ["uv_build>=0.13.15,<0.14.0"]
 build-backend = "uv_build"
 
 [dependency-groups]
 dev = [
     "asgi-lifespan>=2.1.0",
+    "ast-grep-cli>=0.51.4",
     "asyncpg-stubs>=0.32.0",
+    "basedpyright>=1.40.2",
     "boto3-stubs[s3]>=1.44.11",
+    "celery-types>=0.26.0",
     "deptry>=0.25.1",
     "diff-cover>=11.0.5",
     "httpx>=0.28.1",
+    "hypothesis>=6.177.0",
     "import-linter>=2.17",
     "mutmut>=3.9.0",
     "mypy>=2.4.1",
@@ -51,7 +55,9 @@ dev = [
     "pytest-cov>=7.1.0",
     "pytest-randomly>=5.1.0",
     "ruff>=0.17.6",
+    "schemathesis>=4.36.2",
     "squawk-cli>=2.75.0",
+    "vulture>=2.16",
     "zizmor>=1.33.1",
 ]
 
@@ -153,6 +159,7 @@ ban-relative-imports = "all"
 "attrs".msg = "Use Pydantic models or `dataclasses`."
 "psycopg2".msg = "Use SQLAlchemy async with `asyncpg`."
 "psycopg".msg = "Use SQLAlchemy async with `asyncpg`."
+"starlette.exceptions.HTTPException".msg = "Raise an `AppError` subclass from `app.core.exceptions`."
 "os.environ".msg = "Read configuration only through `app.core.config.Settings` (ADR 0002)."
 "os.getenv".msg = "Read configuration only through `app.core.config.Settings` (ADR 0002)."
 "fastapi.HTTPException".msg = "Raise an `AppError` subclass with an `ErrorCode`."
@@ -212,7 +219,7 @@ DEP002 = ["alembic", "asyncpg", "email-validator"]
 DEP003 = ["pydantic_core"]
 
 [tool.mutmut]
-# Mutation testing: can the tests fail? Runs on PRs for the changed modules (mutation.yml);
+# Mutation testing: can the tests fail? Runs weekly in CI (mutation.yml), or `mise run mutate`;
 # needs Postgres and Redis.
 source_paths = ["src/app/modules/"]
 do_not_mutate = ["*/models.py", "*/provider.py", "*/__init__.py"]
@@ -270,3 +277,41 @@ forbidden_modules = ["app.modules.*.repository", "sqlalchemy"]
 allow_indirect_imports = true
 # The health check pings the database itself; it has no service to delegate to.
 ignore_imports = ["app.modules.health.router -> sqlalchemy"]
+
+# Second type checker: catches `Any` leaking through untyped libraries, which mypy --strict lets pass.
+[tool.basedpyright]
+include = ["src", "tests"]
+exclude = ["migrations", "mutants", "**/__pycache__"]
+pythonVersion = "3.13"
+typeCheckingMode = "all"
+venvPath = "."
+venv = ".venv"
+# Covered by ruff (ISC, ARG, SLF) or by design: ORM and Pydantic class attributes are typed by
+# their annotations, and `await session.execute(...)` results are often unused on purpose.
+reportImplicitStringConcatenation = false
+reportUnusedParameter = false
+reportPrivateUsage = false
+reportUnannotatedClassAttribute = false
+reportUnusedCallResult = false
+# ruff F401 already owns unused imports, including its noqa'd side-effect imports.
+reportUnusedImport = false
+# `reportAny` flags every use of a value a library types as Any (starlette state, redis replies,
+# argparse); our own code is held by reportExplicitAny and the reportUnknown* rules instead.
+reportAny = false
+executionEnvironments = [
+  # HTTP tests read response JSON, which is `Any` by nature; every other rule still applies.
+  { root = "tests", extraPaths = ["src", "."], reportAny = false, reportExplicitAny = false, reportUnknownMemberType = false, reportUnknownArgumentType = false, reportUnknownVariableType = false },
+  { root = "src", extraPaths = ["src"] },
+]
+
+[tool.vulture]
+# 60% also reports unused functions and attributes; the framework hooks below are called by name.
+paths = ["src", "tests"]
+exclude = ["src/app/generated"]
+min_confidence = 60
+ignore_decorators = [
+  "@router.*", "@app.*", "@*_router.*", "@celery_app.task", "@provide", "@field_validator",
+  "@model_validator", "@pytest.fixture", "@*.exception_handler",
+]
+# Columns and schema fields are data shape, read through the ORM, Pydantic or Celery config.
+ignore_names = ["cls", "model_config", "updated_at", "description", "DOING", "beat_schedule", "S3Client", "repository", "lifespan", "upgrade", "downgrade", "revision", "down_revision", "branch_labels", "depends_on"]

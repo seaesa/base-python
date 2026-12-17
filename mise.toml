@@ -23,8 +23,16 @@ description = "Ruff (strict rule set, banned APIs), formatting check"
 run = ["uv run ruff format --check .", "uv run ruff check ."]
 
 [tasks.typecheck]
-description = "mypy --strict over the app and the tests"
-run = "uv run mypy src tests"
+description = "mypy --strict and basedpyright (all rules) over the app and the tests"
+run = ["uv run mypy src tests", "uv run basedpyright"]
+
+[tasks."lint:dead"]
+description = "Unused code (vulture)"
+run = "uv run vulture"
+
+[tasks."lint:ast"]
+description = "Project rules in tools/ast-grep, and their tests"
+run = ["uv run ast-grep scan --error", "uv run ast-grep test --skip-snapshot-tests"]
 
 [tasks."lint:arch"]
 description = "Layer contracts (import-linter) and declared dependencies (deptry)"
@@ -70,7 +78,7 @@ uv run python scripts/export_openapi.py "$tmp" >/dev/null
 diff -q openapi.json "$tmp" || { echo "openapi.json is stale: run mise run openapi"; exit 1; }
 if git cat-file -e origin/main:openapi.json 2>/dev/null; then
   git show origin/main:openapi.json > "$tmp"
-  oasdiff breaking "$tmp" openapi.json --fail-on ERR
+  oasdiff breaking "$tmp" openapi.json --fail-on ERR --err-ignore openapi.breaking-ignore
 fi
 '''
 
@@ -80,8 +88,31 @@ run = "uv export --frozen --no-hashes --no-emit-project | uv run pip-audit --str
 
 [tasks.test]
 description = "pytest with coverage against compose.yaml (Postgres, Redis, S3)"
-run = "uv run pytest --cov"
+run = "uv run pytest --cov --cov-report=xml"
+
+[tasks."test:diff"]
+description = "Lines changed against origin/main are covered (run after test)"
+run = "uv run diff-cover coverage.xml --compare-branch=origin/main --fail-under=90"
+
+[tasks.fuzz]
+description = "Fuzz every operation from openapi (schemathesis): no 5xx, responses match it"
+run = "bash scripts/fuzz.sh"
+
+[tasks.mutate]
+description = "Mutation testing (slow; scheduled in CI, not part of check)"
+run = "uv run mutmut run"
 
 [tasks.check]
 description = "Everything CI runs"
-depends = ["lint:py", "typecheck", "lint:arch", "lint:layout", "lint:repo", "db:check", "openapi:check", "test"]
+depends = [
+  "lint:py",
+  "typecheck",
+  "lint:dead",
+  "lint:ast",
+  "lint:arch",
+  "lint:layout",
+  "lint:repo",
+  "db:check",
+  "openapi:check",
+  "test",
+]

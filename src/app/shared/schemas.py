@@ -1,10 +1,14 @@
-from collections.abc import Callable
+from datetime import datetime
 from enum import StrEnum
-from typing import Any
+from typing import Annotated, TypeVar
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, BeforeValidator, ConfigDict, Field, JsonValue, field_validator
 from pydantic.alias_generators import to_camel
 from pydantic_core import PydanticCustomError
+
+type ErrorParam = str | int | float | bool
+type JsonDict = dict[str, JsonValue]
+T = TypeVar("T")
 
 
 class Schema(BaseModel):
@@ -16,21 +20,49 @@ class Schema(BaseModel):
         from_attributes=True,
     )
 
-
-def reject_null(*fields: str) -> Any:
-    """Reject an explicit `null` for PATCH fields whose column is NOT NULL.
-
-    Omitting the field is still valid (the validator only runs for values present in the
-    request body), so `PATCH {"completed": true}` keeps working while
-    `PATCH {"completed": null}` becomes a 422 instead of a database error.
-    """
-
-    def _reject(value: Any) -> Any:
-        if value is None:
-            raise PydanticCustomError("null_not_allowed", "This field cannot be null")
+    @field_validator("*", mode="before")
+    @classmethod
+    def _refuse_nul(cls, value: object) -> object:
+        # Postgres text cannot hold U+0000; refuse it here instead of failing in the database.
+        if isinstance(value, str) and "\x00" in value:
+            raise PydanticCustomError("nul_not_allowed", "Text cannot contain U+0000")
         return value
 
-    return field_validator(*fields, mode="before")(_reject)
+
+def _refuse_none(value: object) -> object:
+    if value is None:
+        raise PydanticCustomError("null_not_allowed", "This field cannot be null")
+    return value
+
+
+def _drop_null(schema: JsonDict) -> None:
+    schema.pop("default", None)  # `null` is not a value the client may send
+    options = schema.pop("anyOf", [])
+    if not isinstance(options, list):
+        return
+    kept = [option for option in options if option != {"type": "null"}]
+    first = kept[0] if len(kept) == 1 else None
+    if isinstance(first, dict):
+        schema.update(first)
+
+
+# Plain aliases (not `type X = ...`), so OpenAPI inlines them instead of naming a schema.
+NotNull = Annotated[T | None, BeforeValidator(_refuse_none), Field(json_schema_extra=_drop_null)]
+"""A PATCH field that may be omitted but not sent as `null` (its column is NOT NULL).
+
+Validators skip omitted fields, so `PATCH {"status": "done"}` works while
+`PATCH {"title": null}` is a 422; the OpenAPI schema says the same (no `null`).
+"""
+
+
+def _iso_only(value: object) -> object:
+    if isinstance(value, int | float):
+        raise PydanticCustomError("datetime_type", "Send an RFC 3339 date-time string")
+    return value
+
+
+IsoDatetime = Annotated[datetime, BeforeValidator(_iso_only)]
+"""A date-time from the client: an RFC 3339 string only, never a bare number."""
 
 
 class ErrorCode(StrEnum):
@@ -70,7 +102,7 @@ class FieldError(Schema):
     field: str
     code: str
     message: str
-    params: dict[str, Any] | None = None
+    params: dict[str, ErrorParam] | None = None
 
 
 class ErrorResponse(Schema):
@@ -96,17 +128,3 @@ class Page[T](Schema):
     total: int
     page: int
     page_size: int
-
-
-class CursorPage[T](Schema):
-    """Keyset page. `next_cursor` is null on the last page; there is no total count."""
-
-    items: list[T]
-    next_cursor: str | None
-
-    @classmethod
-    def create(cls, items: list[T], limit: int, cursor_of: Callable[[T], str]) -> "CursorPage[T]":
-        """Slice `limit` items (the caller fetched `limit + 1`) and point at the next page."""
-        page = items[:limit]
-        has_more = len(items) > limit
-        return cls(items=page, next_cursor=cursor_of(page[-1]) if has_more else None)

@@ -1,15 +1,28 @@
 import asyncio
 import uuid
 from datetime import UTC, datetime, timedelta
-from typing import Any, Literal
+from typing import Literal
 
 import jwt
 from pwdlib import PasswordHash
+from pydantic import BaseModel, ValidationError
 
 from app.core.config import Settings
 
 TokenType = Literal["access", "refresh", "email_verify", "password_reset"]
 OneShotTokenType = Literal["email_verify", "password_reset"]
+
+
+class TokenClaims(BaseModel):
+    """The claims of a token this service signed, checked before any of them is trusted."""
+
+    sub: uuid.UUID
+    type: TokenType
+    jti: str
+    exp: int
+    ver: int = 0
+    fam: str | None = None
+
 
 _password_hash = PasswordHash.recommended()
 
@@ -96,7 +109,7 @@ class TokenEncoder:
         ttl = expires_in or self._default_ttl(token_type)
         now = datetime.now(UTC)
         jti = uuid.uuid4().hex
-        payload: dict[str, Any] = {
+        payload: dict[str, object] = {
             "sub": subject,
             "type": token_type,
             "jti": jti,
@@ -106,7 +119,11 @@ class TokenEncoder:
         }
         if family:
             payload["fam"] = family
-        token = jwt.encode(payload, self._settings.jwt_secret, self._settings.jwt_algorithm)
+        token = jwt.encode(  # pyright: ignore[reportUnknownMemberType] -- the library's own type hints are incomplete
+            payload,
+            self._settings.jwt_secret,
+            self._settings.jwt_algorithm,
+        )
         return token, ttl, jti
 
     def _default_ttl(self, token_type: TokenType) -> int:
@@ -122,11 +139,12 @@ class TokenEncoder:
             case "password_reset":
                 return self.reset_ttl
 
-    def decode(self, token: str, token_type: TokenType) -> dict[str, Any] | None:
+    def decode(self, token: str, token_type: TokenType) -> TokenClaims | None:
         try:
-            payload: dict[str, Any] = jwt.decode(
+            raw: object = jwt.decode(  # pyright: ignore[reportUnknownMemberType] -- PyJWT returns dict[str, Any]; validated below
                 token, self._settings.jwt_secret, algorithms=[self._settings.jwt_algorithm]
             )
-        except jwt.PyJWTError:
+            claims = TokenClaims.model_validate(raw)
+        except (jwt.PyJWTError, ValidationError):
             return None
-        return payload if payload.get("type") == token_type else None
+        return claims if claims.type == token_type else None

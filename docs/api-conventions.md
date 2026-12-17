@@ -11,7 +11,11 @@ service or a script are all just HTTP clients. What it publishes is the contract
   rewrites it; CI fails when it is stale, and `oasdiff breaking` fails on a breaking change
   against `main`.
 - A breaking change (removing a field, route or enum value, making an input field required,
-  changing a type) goes to a new version prefix, `/api/v2`. Within a version only add.
+  changing a type) goes to a new version prefix, `/api/v2`. Within a version only add. A change
+  oasdiff reports that only corrects the document to what the API already did is listed in
+  `openapi.breaking-ignore` with the reason, reviewed like code.
+- Error responses are documented as `application/problem+json`; `mise run fuzz` (schemathesis)
+  checks every operation's responses against the document.
 - Every operation has a stable, unique `operationId` (the handler name, e.g. `list_tasks`), so generated SDK names do not move.
 
 ## Requests

@@ -6,7 +6,7 @@ from pydantic import EmailStr, Field
 
 from app.shared.pagination import PageParams
 from app.shared.permissions import Permission, Role
-from app.shared.schemas import Schema, reject_null
+from app.shared.schemas import NotNull, Schema
 
 
 class UserRead(Schema):
@@ -28,9 +28,7 @@ class UserCreate(Schema):
 
 
 class UserUpdate(Schema):
-    full_name: str | None = Field(default=None, min_length=1, max_length=255)
-
-    _reject_null = reject_null("full_name")
+    full_name: NotNull[str] = Field(default=None, min_length=1, max_length=255)
 
 
 class Access(StrEnum):
@@ -56,8 +54,6 @@ class UserInvite(Schema):
 
 
 class UserAdminUpdate(Schema):
-    full_name: str | None = Field(default=None, min_length=1, max_length=255)
-    role: Role | None = None
-    is_active: bool | None = None
-
-    _reject_null = reject_null("full_name", "role", "is_active")
+    full_name: NotNull[str] = Field(default=None, min_length=1, max_length=255)
+    role: NotNull[Role] = None
+    is_active: NotNull[bool] = None

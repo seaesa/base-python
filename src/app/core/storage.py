@@ -47,7 +47,7 @@ def _inline(filename: str) -> str:
 
 
 def _client(settings: Settings, endpoint_url: str) -> "S3Client":
-    return boto3.client(
+    return boto3.client(  # pyright: ignore[reportUnknownMemberType] -- the library's own type hints are incomplete
         "s3",
         endpoint_url=endpoint_url,
         aws_access_key_id=settings.storage_access_key,

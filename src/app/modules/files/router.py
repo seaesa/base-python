@@ -7,10 +7,19 @@ from fastapi import APIRouter, Path, UploadFile, status
 from app.modules.auth.dependencies import CurrentVerifiedUser
 from app.modules.files.schemas import FileDownload, FileRead
 from app.modules.files.service import FileService
+from app.shared.schemas import ErrorResponse
 
 FileId = Annotated[uuid.UUID, Path(alias="fileId")]
 
-router = APIRouter(prefix="/files", tags=["files"], route_class=DishkaRoute)
+router = APIRouter(
+    prefix="/files",
+    tags=["files"],
+    route_class=DishkaRoute,
+    responses={
+        status.HTTP_413_CONTENT_TOO_LARGE: {"model": ErrorResponse},
+        status.HTTP_415_UNSUPPORTED_MEDIA_TYPE: {"model": ErrorResponse},
+    },
+)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED)

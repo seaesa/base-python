@@ -31,8 +31,9 @@ def dispatched() -> Iterator[list[str]]:
 
 def test_send_email_retries_with_backoff() -> None:
     assert send_email.max_retries == 5
-    assert send_email.retry_backoff is True
-    assert send_email.autoretry_for
+    # celery-types omits the autoretry options, so read them as plain attributes.
+    assert getattr(send_email, "retry_backoff", None) is True
+    assert getattr(send_email, "autoretry_for", ())
 
 
 async def test_register_dispatches_one_verification_email(

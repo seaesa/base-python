@@ -2,9 +2,11 @@
 
 from dishka import AsyncContainer
 from httpx import AsyncClient
+from hypothesis import given
+from hypothesis import strategies as st
 
 from app.modules.users.service import UserService
-from app.shared.permissions import Permission, Role, permissions_for
+from app.shared.permissions import Permission, Role, has_permission, permissions_for
 
 
 async def _grant(container: AsyncContainer, email: str, role: Role) -> None:
@@ -66,3 +68,15 @@ async def test_roles_inherit_admin_manager_member(
 def test_the_policy_grants_only_known_permissions_and_each_one_to_someone() -> None:
     granted = set().union(*(permissions_for(role) for role in Role))
     assert granted == set(Permission)
+
+
+@given(role=st.sampled_from(Role), permission=st.sampled_from(Permission))
+def test_a_role_is_allowed_exactly_what_it_lists(role: Role, permission: Permission) -> None:
+    assert has_permission(role, permission) == (permission in permissions_for(role))
+
+
+@given(permission=st.sampled_from(Permission))
+def test_each_role_inherits_the_one_below(permission: Permission) -> None:
+    ladder = (Role.MEMBER, Role.MANAGER, Role.ADMIN)
+    granted = [has_permission(role, permission) for role in ladder]
+    assert granted == sorted(granted), f"{permission} is lost going up {ladder}"

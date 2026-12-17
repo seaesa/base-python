@@ -66,10 +66,11 @@ async def _subject(request: Request, *, by_email: bool) -> str:
             payload = await request.json()
         except ValueError:
             payload = None
-        if isinstance(payload, dict):
-            email = str(payload.get("email") or "").strip().lower()
-            if email:
-                return f"email:{email}"
+        match payload:
+            case {"email": str(raw)} if raw.strip():
+                return f"email:{raw.strip().lower()}"
+            case _:
+                pass
     return f"ip:{request.client.host if request.client else 'unknown'}"
 
 

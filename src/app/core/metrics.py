@@ -12,7 +12,7 @@ from collections.abc import Sequence
 
 from fastapi import Response
 from prometheus_client import CONTENT_TYPE_LATEST, Counter, Histogram, generate_latest
-from starlette.routing import BaseRoute
+from starlette.routing import BaseRoute, Route
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 METRICS_PATH = "/metrics"
@@ -36,9 +36,7 @@ class MetricsMiddleware:
     def __init__(self, app: ASGIApp, routes: Sequence[BaseRoute] | None = None) -> None:
         self.app = app
         self._paths = {
-            id(route.endpoint): route.path  # type: ignore[attr-defined]  # filtered by the getattr below
-            for route in routes or ()
-            if getattr(route, "endpoint", None) is not None
+            id(route.endpoint): route.path for route in routes or () if isinstance(route, Route)
         }
 
     def _path(self, scope: Scope) -> str:

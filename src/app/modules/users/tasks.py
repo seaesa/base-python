@@ -1,19 +1,15 @@
-"""Celery tasks. Tasks stay thin: they run container work through `run_async`."""
+"""The email task needs only the configured sender, so it builds no container: that keeps
+services that queue email free of an import cycle through the worker container."""
 
 import aiosmtplib
 import structlog
-from dishka import AsyncContainer
 
-from app.core.mail import EmailMessage, EmailSender
-from app.core.worker_container import run_async
+from app.core.config import get_settings
+from app.core.mail import EmailMessage, create_email_sender
+from app.core.run_coroutine import run_coroutine
 from app.worker import celery_app
 
 logger = structlog.get_logger(__name__)
-
-
-async def _deliver(container: AsyncContainer, message: EmailMessage) -> None:
-    sender = await container.get(EmailSender)
-    await sender.send(message)
 
 
 @celery_app.task(
@@ -22,5 +18,6 @@ async def _deliver(container: AsyncContainer, message: EmailMessage) -> None:
 def send_email(to: str, subject: str, text: str, html: str | None = None) -> None:
     """Deliver one transactional email; the transport comes from `EMAIL_BACKEND`."""
     message = EmailMessage(to=to, subject=subject, text=text, html=html)
-    run_async(lambda container: _deliver(container, message))
+    sender = create_email_sender(get_settings())
+    run_coroutine(lambda: sender.send(message))
     logger.info("email_sent", to=to, subject=subject)

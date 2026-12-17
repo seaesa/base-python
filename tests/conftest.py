@@ -63,6 +63,7 @@ async def _clean_tables(settings: Settings) -> AsyncIterator[None]:
     engine = create_async_engine(str(settings.database_url))
     async with engine.begin() as conn:
         tables = ", ".join(t.name for t in Base.metadata.sorted_tables)
+        # ast-grep-ignore: no-sql-built-from-strings -- table names come from Base.metadata, not input
         await conn.execute(text(f"truncate {tables} cascade"))
     await engine.dispose()
 

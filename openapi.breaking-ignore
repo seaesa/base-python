@@ -1,0 +1,27 @@
+# Breaking changes oasdiff may let through, one line per change (METHOD PATH message).
+# Only for a documentation fix that matches what the API already did; a real break goes to /api/v2.
+# 2026-12-17: PATCH fields that always refused null are now documented as non-null (NotNull),
+# so their length and enum constraints moved out of the anyOf and read as newly set.
+PATCH /api/v1/tasks/{taskId} request property `status` was restricted to a list of enum values
+PATCH /api/v1/tasks/{taskId} the request property `description` became not nullable
+PATCH /api/v1/tasks/{taskId} the request property `status` became not nullable
+PATCH /api/v1/tasks/{taskId} the request property `title` became not nullable
+PATCH /api/v1/tasks/{taskId} request property `description` list-of-types was narrowed by removing types `null` from media type `application/json`
+PATCH /api/v1/tasks/{taskId} request property `status` list-of-types was narrowed by removing types `null` from media type `application/json`
+PATCH /api/v1/tasks/{taskId} request property `title` list-of-types was narrowed by removing types `null` from media type `application/json`
+PATCH /api/v1/tasks/{taskId} the `description` request property's maxLength was set to `10000`
+PATCH /api/v1/tasks/{taskId} the `title` request property's maxLength was set to `200`
+PATCH /api/v1/tasks/{taskId} the `title` request property's minLength was set to `1`
+PATCH /api/v1/users/me the request property `fullName` became not nullable
+PATCH /api/v1/users/me request property `fullName` list-of-types was narrowed by removing types `null` from media type `application/json`
+PATCH /api/v1/users/me the `fullName` request property's maxLength was set to `255`
+PATCH /api/v1/users/me the `fullName` request property's minLength was set to `1`
+PATCH /api/v1/users/{userId} request property `role` was restricted to a list of enum values
+PATCH /api/v1/users/{userId} the request property `fullName` became not nullable
+PATCH /api/v1/users/{userId} the request property `isActive` became not nullable
+PATCH /api/v1/users/{userId} the request property `role` became not nullable
+PATCH /api/v1/users/{userId} request property `fullName` list-of-types was narrowed by removing types `null` from media type `application/json`
+PATCH /api/v1/users/{userId} request property `isActive` list-of-types was narrowed by removing types `null` from media type `application/json`
+PATCH /api/v1/users/{userId} request property `role` list-of-types was narrowed by removing types `null` from media type `application/json`
+PATCH /api/v1/users/{userId} the `fullName` request property's maxLength was set to `255`
+PATCH /api/v1/users/{userId} the `fullName` request property's minLength was set to `1`

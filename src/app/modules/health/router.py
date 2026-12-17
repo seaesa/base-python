@@ -21,7 +21,7 @@ async def health_check(
 ) -> HealthStatus:
     """Readiness: 503 until Postgres and Redis answer, so traffic waits for a working replica."""
     database = (await session.execute(text("select 1"))).scalar_one() == 1
-    redis_ok = bool(await redis.ping())
+    redis_ok = bool(await redis.ping())  # pyright: ignore[reportUnknownMemberType] -- the library's own type hints are incomplete
     if not (database and redis_ok):
         response.status_code = status.HTTP_503_SERVICE_UNAVAILABLE
     return HealthStatus(

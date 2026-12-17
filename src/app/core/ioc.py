@@ -1,6 +1,6 @@
 from collections.abc import AsyncIterator
 
-from dishka import AsyncContainer, Provider, Scope, from_context, make_async_container, provide
+from dishka import AsyncContainer, Provider, Scope, from_context, make_async_container, provide  # pyright: ignore[reportUnknownVariableType] -- dishka's `provide` overloads are partly untyped
 from dishka.integrations.fastapi import FastapiProvider
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -38,7 +38,7 @@ class InfrastructureProvider(Provider):
 
     @provide(scope=Scope.APP)
     async def redis(self, settings: Settings) -> AsyncIterator[Redis]:
-        client = Redis.from_url(str(settings.redis_url), decode_responses=True)
+        client = Redis.from_url(str(settings.redis_url), decode_responses=True)  # pyright: ignore[reportUnknownMemberType] -- the library's own type hints are incomplete
         yield client
         await client.aclose()
 

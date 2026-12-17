@@ -12,6 +12,7 @@ from app.modules.tasks.schemas import TaskCreate, TaskFilter, TaskRead, TaskUpda
 from app.modules.tasks.templates import due_soon_email
 from app.modules.users.models import User
 from app.modules.users.service import UserService
+from app.modules.users.tasks import send_email
 from app.shared.permissions import Permission
 from app.shared.schemas import Page
 
@@ -81,7 +82,6 @@ class TaskService:
             await self.tasks.update(task, reminded_at=datetime.now(UTC))
         await self.session.commit()
         # After the commit: a rollback cannot un-send an email.
-        from app.modules.users.tasks import send_email  # noqa: PLC0415 -- the worker imports this module
 
         for task in reminded:
             link = self.settings.task_url.format(id=task.id)

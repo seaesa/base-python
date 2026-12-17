@@ -1,0 +1,47 @@
+# Rules ruff, mypy and basedpyright cannot express. Each has cases in tools/ast-grep/tests.
+id: test-no-sleep
+language: python
+severity: error
+message: A test waits on a condition or controls time, never on a sleep.
+files: [tests/**/*.py]
+rule:
+  any:
+    - pattern: await asyncio.sleep($$$)
+    - pattern: time.sleep($$$)
+---
+id: no-sql-built-from-strings
+language: python
+severity: error
+message: Build SQL with SQLAlchemy expressions or bound parameters, never an f-string or `%` / `+`.
+rule:
+  pattern: text($SQL)
+  has:
+    field: arguments
+    stopBy: end
+    any:
+      - kind: interpolation
+      - kind: binary_operator
+---
+id: log-event-is-a-name
+language: python
+severity: error
+message: 'structlog: the first argument is a fixed event name (`"task_reminded"`); put values in keyword fields.'
+files: [src/**/*.py]
+rule:
+  any:
+    - pattern: $LOG.$LEVEL($EVENT)
+    - pattern: $LOG.$LEVEL($EVENT, $$$)
+constraints:
+  LOG: { regex: ^(logger|log)$ }
+  LEVEL: { regex: ^(debug|info|warning|error|exception|critical)$ }
+  EVENT: { kind: string, has: { kind: interpolation } }
+---
+id: service-raises-app-error
+language: python
+severity: error
+message: Raise an `AppError` subclass from `app.core.exceptions`; it maps to the RFC 9457 body.
+files: [src/app/modules/**/*.py]
+rule:
+  pattern: raise $ERR($$$)
+constraints:
+  ERR: { regex: ^(HTTPException|Exception|RuntimeError|ValueError)$ }

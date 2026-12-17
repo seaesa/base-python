@@ -12,6 +12,8 @@ esac
 status=$?
 out="$out
 $(node tools/lint/structure.mjs "$file" 2>&1)" || status=1
+out="$out
+$(uv run --quiet ast-grep scan --error "$file" 2>&1)" || status=1
 if [ "$status" -ne 0 ]; then
   printf 'Checks failed for %s; fix before continuing:\n%s\n' "$file" "$out" >&2
   exit 2

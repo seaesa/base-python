@@ -46,6 +46,11 @@ jobs:
       - uses: jdx/mise-action@7e2b3c3d1450331892809a84e22e30e3f52c1e92 # v5.5.0
       - run: uv sync --locked
       - run: mise run check
+      - name: Changed lines are covered
+        if: github.event_name == 'pull_request'
+        run: mise run test:diff
+      - name: Contract fuzzing
+        run: mise run fuzz
       - run: mise run audit
       - name: Docker image builds
         run: docker build -t base-python:ci .

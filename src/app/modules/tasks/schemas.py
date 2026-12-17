@@ -5,7 +5,7 @@ from pydantic import Field
 
 from app.modules.tasks.models import TaskStatus
 from app.shared.pagination import PageParams
-from app.shared.schemas import Schema, reject_null
+from app.shared.schemas import IsoDatetime, NotNull, Schema
 
 
 class TaskRead(Schema):
@@ -22,18 +22,16 @@ class TaskRead(Schema):
 class TaskCreate(Schema):
     title: str = Field(min_length=1, max_length=200)
     description: str = Field(default="", max_length=10_000)
-    due_at: datetime | None = None
+    due_at: IsoDatetime | None = None
 
 
 class TaskUpdate(Schema):
     """PATCH: an omitted field is left alone; `dueAt: null` clears the due date."""
 
-    title: str | None = Field(default=None, min_length=1, max_length=200)
-    description: str | None = Field(default=None, max_length=10_000)
-    status: TaskStatus | None = None
-    due_at: datetime | None = None
-
-    _reject_null = reject_null("title", "description", "status")
+    title: NotNull[str] = Field(default=None, min_length=1, max_length=200)
+    description: NotNull[str] = Field(default=None, max_length=10_000)
+    status: NotNull[TaskStatus] = None
+    due_at: IsoDatetime | None = None
 
 
 class TaskFilter(PageParams):

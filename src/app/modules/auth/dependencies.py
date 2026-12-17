@@ -1,4 +1,4 @@
-from typing import Annotated, Any
+from typing import Annotated
 
 from dishka.integrations.fastapi import FromDishka, inject
 from fastapi import Depends, Security
@@ -38,7 +38,7 @@ async def get_verified_user(user: CurrentUser, settings: FromDishka[Settings]) -
 CurrentVerifiedUser = Annotated[User, Depends(get_verified_user)]
 
 
-def require_permission(permission: Permission) -> Any:
+def require_permission(permission: Permission) -> object:
     """`user: Annotated[User, require_permission(Permission.X)]`: a verified user holding X,
     otherwise 403 `forbidden`. Check permissions, never roles."""
 

@@ -54,8 +54,9 @@ missing from the layer contract. `deptry` fails on undeclared or unused dependen
   with an `ErrorCode` member (clients translate by code). Pass `field="camelCaseField"` when the
   error belongs to one input. Someone else's row answers 404 like a missing one.
 - **Schemas** inherit `shared.schemas.Schema`; name them `<Entity>Read/Create/Update/Filter`; put
-  constraints on fields. PATCH: a nullable column is `X | None` (null clears it), a required one is
-  wrapped with `reject_null(...)`.
+  constraints on fields. PATCH: a nullable column is `X | None` (null clears it), a NOT NULL one is
+  `NotNull[X]` (may be omitted, `null` is a 422, OpenAPI shows no null). Client dates are
+  `IsoDatetime` (a bare number is refused). Text holding U+0000 is refused by the base `Schema`.
 - **Routers:** `APIRouter(prefix, tags, route_class=DishkaRoute)`, `FromDishka[Service]`, return
   type annotated, camelCase path params (`Path(alias="taskId")`). operationId = handler name, unique
   and `verb_noun` (tested).
@@ -105,11 +106,17 @@ uv run celery -A app.worker worker -B -l info
 mise run check                              # everything CI runs
 ```
 
-`mise run check` = ruff (format + strict rules) · mypy --strict · import-linter layers · deptry ·
+`mise run check` = ruff (format + strict rules) · mypy --strict · basedpyright (every rule) ·
+vulture (dead code) · ast-grep project rules (`tools/ast-grep`) · import-linter layers · deptry ·
 file layout · env documented (`env-check`) · duplicated code · gitleaks · typos · hadolint ·
 shellcheck · actionlint · zizmor (workflow security) · alembic check + squawk (safe migrations) ·
-openapi.json current + oasdiff breaking vs `main` · pytest with 85% branch coverage.
-`mise run audit` checks the locked dependencies for known CVEs (CI runs both).
+openapi.json current + oasdiff breaking vs `main` · pytest with 85% branch coverage, property
+tests (hypothesis), files ≤ 300 lines and functions ≤ 60 (`tests/core/test_architecture.py`).
+
+CI also runs `mise run test:diff` (changed lines ≥ 90% covered, on PRs), `mise run fuzz`
+(schemathesis over every operation of the live OpenAPI: no 5xx, responses match the contract;
+a check is turned off per operation with its reason in `schemathesis.toml`, never globally) and
+`mise run audit` (known CVEs). `mise run mutate` (mutmut) runs weekly (`mutation.yml`).
 
 Errors are RFC 9457 problem details; the HTTP contract clients rely on is `docs/api-conventions.md`.
 
