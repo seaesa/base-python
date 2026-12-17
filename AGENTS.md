@@ -115,6 +115,7 @@ uv sync && uv run alembic upgrade head
 uv run fastapi dev src/app/main.py         # http://localhost:8000/docs
 uv run celery -A app.worker worker -B -l info
 mise run check                              # everything CI runs
+mise run check:fast                         # the pre-push gate: static checks, no database or network
 ```
 
 `mise run check` = ruff (format + strict rules) · mypy --strict · basedpyright (every rule) ·

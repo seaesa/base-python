@@ -27,4 +27,4 @@ commit-msg:
 pre-push:
   jobs:
     - name: check
-      run: mise run check
+      run: mise run check:fast

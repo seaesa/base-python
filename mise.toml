@@ -102,6 +102,10 @@ run = "bash scripts/fuzz.sh"
 description = "Mutation testing (slow; scheduled in CI, not part of check)"
 run = "uv run mutmut run"
 
+[tasks."check:fast"]
+description = "The pre-push gate: static checks only, no database, no network (CI runs the rest)"
+depends = ["lint:py", "typecheck", "lint:dead", "lint:ast", "lint:arch", "lint:layout"]
+
 [tasks.check]
 description = "Everything CI runs"
 depends = [
