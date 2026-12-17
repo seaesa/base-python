@@ -7,7 +7,7 @@ from redis.asyncio import Redis
 
 from app.core.config import Settings
 from app.core.exceptions import AppError, ConflictError, ForbiddenError, UnauthorizedError
-from app.core.mail import EmailTemplate
+from app.core.mail import RenderedEmail
 from app.core.security import (
     OneShotTokenType,
     TokenClaims,
@@ -85,7 +85,7 @@ class AuthService:
     async def register(self, data: UserCreate, locale: Locale = "en") -> TokenPair:
         if not self.settings.self_registration_enabled:
             raise ForbiddenError("Self-registration is disabled")
-        user = await self.users.create(data)
+        user = await self.users.create(data, locale)
         await self._send_verification(user, locale)
         return await self._issue(user)
 
@@ -199,7 +199,7 @@ class AuthService:
         self._send(user.email, verification_email(token, locale, self.settings.verify_email_url))
 
     @staticmethod
-    def _send(to: str, template: EmailTemplate) -> None:
+    def _send(to: str, template: RenderedEmail) -> None:
         """Hand the email to the worker: a slow or failing SMTP server must not fail the request."""
 
         send_email.delay(to, template.subject, template.text, template.html)

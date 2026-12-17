@@ -1,6 +1,5 @@
 import uuid
 from datetime import UTC, datetime, timedelta
-from html import escape
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -76,8 +75,8 @@ class TaskService:
         """Email each owner whose open task is due within a day, once per due date."""
         moment = (now or datetime.now(UTC)) + REMIND_AHEAD
         due = await self.tasks.due_before(moment)
-        emails = await self.users.emails(task.owner_id for task in due)
-        reminded = [task for task in due if task.owner_id in emails]
+        recipients = await self.users.recipients(task.owner_id for task in due)
+        reminded = [task for task in due if task.owner_id in recipients]
         for task in reminded:
             await self.tasks.update(task, reminded_at=datetime.now(UTC))
         await self.session.commit()
@@ -85,8 +84,9 @@ class TaskService:
 
         for task in reminded:
             link = self.settings.task_url.format(id=task.id)
-            mail = due_soon_email(escape(task.title), link)
-            send_email.delay(emails[task.owner_id], mail.subject, mail.text, mail.html)
+            to = recipients[task.owner_id]
+            mail = due_soon_email(task.title, link, to.locale)
+            send_email.delay(to.email, mail.subject, mail.text, mail.html)
         return len(reminded)
 
     async def _own(self, task_id: uuid.UUID, actor: User) -> Task:

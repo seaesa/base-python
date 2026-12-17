@@ -11,6 +11,7 @@ from app.core.mail import (
     SmtpEmailSender,
     create_email_sender,
 )
+from app.modules.tasks.templates import due_soon_email
 
 MESSAGE = EmailMessage(to="jane@example.com", subject="Verify your email", text="click here")
 
@@ -53,3 +54,16 @@ def test_create_email_sender_returns_outbox() -> None:
         create_email_sender(get_settings().model_copy(update={"email_backend": "outbox"})),
         OutboxEmailSender,
     )
+
+
+def test_email_layout_escapes_copy_and_follows_the_locale() -> None:
+    title = '<script>alert("x")</script>'
+    english = due_soon_email(title, "https://app.test/tasks/1", "en")
+    vietnamese = due_soon_email(title, "https://app.test/tasks/1", "vi")
+
+    assert "<script>" not in english.html
+    assert "&lt;script&gt;" in english.html
+    assert title in english.text
+    assert "https://app.test/tasks/1" in english.html
+    assert vietnamese.subject.startswith("Sắp đến hạn")
+    assert 'lang="vi"' in vietnamese.html

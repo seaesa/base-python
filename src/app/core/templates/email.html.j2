@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="{{ email.locale }}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{ email.subject }}</title>
+</head>
+<body style="margin:0;padding:24px;background:#f4f4f5;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;color:#18181b;">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0">
+<tr><td align="center">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:480px;background:#ffffff;border-radius:8px;padding:32px;">
+<tr><td style="font-size:15px;line-height:1.6;">
+<p style="margin:0 0 16px;">{{ email.greeting }}</p>
+{% for line in email.intro %}
+<p style="margin:0 0 16px;">{{ line }}</p>
+{% endfor %}
+<p style="margin:24px 0;"><a href="{{ email.action_url }}" style="display:inline-block;padding:12px 20px;background:#18181b;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600;">{{ email.action_label }}</a></p>
+{% if email.code %}
+<p style="margin:0 0 16px;">{{ email.code_hint }} <code style="font-size:14px;background:#f4f4f5;padding:2px 6px;border-radius:4px;word-break:break-all;">{{ email.code }}</code></p>
+{% endif %}
+<p style="margin:24px 0 0;font-size:13px;color:#71717a;">{{ email.footer }}</p>
+</td></tr>
+</table>
+</td></tr>
+</table>
+</body>
+</html>

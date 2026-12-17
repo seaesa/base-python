@@ -1,6 +1,7 @@
 import secrets
 import uuid
 from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import UTC, datetime
 
 from sqlalchemy.exc import IntegrityError
@@ -18,8 +19,22 @@ from app.modules.users.schemas import (
     UserRead,
     UserUpdate,
 )
+from app.shared.locale import SUPPORTED_LOCALES, Locale
 from app.shared.permissions import Permission, Role, permissions_for
 from app.shared.schemas import ErrorCode, Page
+
+
+@dataclass(frozen=True, slots=True)
+class Recipient:
+    email: str
+    locale: Locale
+
+
+def _locale(value: str) -> Locale:
+    for locale in SUPPORTED_LOCALES:
+        if locale == value:
+            return locale
+    return "en"
 
 
 class UserService:
@@ -39,13 +54,14 @@ class UserService:
             return {}
         return {u.id: u.full_name for u in await self.users.list(User.id.in_(ids))}
 
-    async def emails(self, user_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
-        """Addresses of active accounts, for modules that email their users."""
+    async def recipients(self, user_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, Recipient]:
+        """Address and language of active accounts, for modules that email their users."""
         ids = list(set(user_ids))
         if not ids:
             return {}
         return {
-            u.id: u.email for u in await self.users.list(User.id.in_(ids), User.is_active.is_(True))
+            u.id: Recipient(u.email, _locale(u.locale))
+            for u in await self.users.list(User.id.in_(ids), User.is_active.is_(True))
         }
 
     async def get_by_email(self, email: str) -> User | None:
@@ -104,7 +120,7 @@ class UserService:
         await self.session.commit()
         return user
 
-    async def create(self, data: UserCreate) -> User:
+    async def create(self, data: UserCreate, locale: Locale = "en") -> User:
         if await self.users.get_by_email(data.email):
             raise ConflictError(
                 "Email already registered", code=ErrorCode.EMAIL_TAKEN, field="email"
@@ -116,6 +132,7 @@ class UserService:
                 hashed_password=await hash_password_async(data.password),
                 # Everyone starts as a member; an admin promotes or takes access away.
                 role=Role.MEMBER,
+                locale=locale,
             )
             await self.session.commit()
         except IntegrityError:

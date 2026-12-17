@@ -67,3 +67,14 @@ rule:
   precedes:
     stopBy: end
     regex: '\.commit\(\)'
+---
+id: email-html-in-template
+language: python
+severity: error
+message: Email markup lives in app/core/templates/*.j2 (autoescaped); a module only writes copy through EmailContent.
+note: Building HTML in a Python string skips escaping and gives each email its own layout.
+files:
+  - src/**/*.py
+rule:
+  kind: string
+  regex: "<(p|a|br|div|span|html|body|table|tr|td|strong|em|code|h[1-6])[\\s>/]"

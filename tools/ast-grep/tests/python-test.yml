@@ -45,3 +45,11 @@ invalid:
         if is_new:
             send_email.delay(to, subject, text, html)
         await self.session.commit()
+---
+id: email-html-in-template
+valid:
+  - 'intro = "Your task is due within a day."'
+  - 'condition = "a < b"'
+invalid:
+  - 'html = f"<p>Hello {name}</p>"'
+  - "link = '<a href=\"x\">open</a>'"

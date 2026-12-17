@@ -1,0 +1,13 @@
+{{ email.greeting }}
+
+{% for line in email.intro %}
+{{ line }}
+{% endfor %}
+
+{{ email.action_label }}: {{ email.action_url }}
+{% if email.code %}
+
+{{ email.code_hint }} {{ email.code }}
+{% endif %}
+
+{{ email.footer }}

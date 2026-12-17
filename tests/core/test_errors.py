@@ -70,7 +70,7 @@ async def test_concurrent_registrations_never_fail_with_500(client: AsyncClient)
 async def test_unmapped_integrity_error_returns_conflict(
     client: AsyncClient, monkeypatch: Any
 ) -> None:
-    async def _boom(self: UserService, data: Any) -> None:
+    async def _boom(self: UserService, *_: object) -> None:
         raise IntegrityError("insert into users", {}, Exception("duplicate key"))
 
     monkeypatch.setattr(UserService, "create", _boom)

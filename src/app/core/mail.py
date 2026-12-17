@@ -11,6 +11,7 @@ from typing import ClassVar, Protocol
 
 import aiosmtplib
 import structlog
+from jinja2 import Environment, PackageLoader, StrictUndefined, select_autoescape
 
 from app.core.config import Settings
 
@@ -18,12 +19,45 @@ logger = structlog.get_logger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
-class EmailTemplate:
-    """One email's copy, rendered by a module, sent by `send_email`."""
+class EmailContent:
+    """What a transactional email says; `render_email` lays it out the same way every time."""
 
+    locale: str
+    subject: str
+    greeting: str
+    intro: tuple[str, ...]
+    action_label: str
+    action_url: str
+    footer: str
+    code_hint: str = ""
+    code: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class RenderedEmail:
     subject: str
     text: str
     html: str
+
+
+# One HTML and one text layout for every email: copy lives with the module that sends it,
+# markup lives here. Autoescape covers the HTML layout; StrictUndefined fails on a missing field.
+_templates = Environment(
+    loader=PackageLoader("app.core", "templates"),
+    autoescape=select_autoescape(enabled_extensions=("html.j2",), default_for_string=True),
+    undefined=StrictUndefined,
+    trim_blocks=True,
+    lstrip_blocks=True,
+    keep_trailing_newline=False,
+)
+
+
+def render_email(email: EmailContent) -> RenderedEmail:
+    return RenderedEmail(
+        subject=email.subject,
+        text=_templates.get_template("email.txt.j2").render(email=email),
+        html=_templates.get_template("email.html.j2").render(email=email),
+    )
 
 
 @dataclass(frozen=True, slots=True)

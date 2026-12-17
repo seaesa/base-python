@@ -37,6 +37,10 @@
       "why": "infrastructure every module uses (database, auth, storage, mail, ...)"
     },
     {
+      "files": "src/app/core/templates/email.{html,txt}.j2",
+      "why": "the one email layout (HTML autoescaped, plain text); modules only supply copy"
+    },
+    {
       "files": "src/app/shared/*.py",
       "why": "domain-neutral pieces shared by modules (pagination, permissions)"
     },

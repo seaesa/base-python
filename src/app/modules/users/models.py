@@ -23,6 +23,8 @@ class User(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     last_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), default=None)
     # Bumped on password change/reset; access tokens carry it so old ones stop working.
     token_version: Mapped[int] = mapped_column(default=0, server_default="0")
+    # The language the API writes emails in; set from Accept-Language at sign-up.
+    locale: Mapped[str] = mapped_column(String(8), default="en", server_default="en")
 
     @property
     def email_verified(self) -> bool:
