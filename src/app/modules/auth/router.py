@@ -1,10 +1,11 @@
+import uuid
 from typing import Annotated
 
 from dishka.integrations.fastapi import DishkaRoute, FromDishka
-from fastapi import APIRouter, Depends, Query, status
+from fastapi import APIRouter, Depends, Path, Query, status
 
 from app.core.rate_limit import rate_limit
-from app.modules.auth.dependencies import CurrentUser
+from app.modules.auth.dependencies import CurrentUser, require_permission
 from app.modules.auth.schemas import (
     ChangePasswordRequest,
     EmailRequest,
@@ -15,10 +16,18 @@ from app.modules.auth.schemas import (
     VerifyEmailRequest,
 )
 from app.modules.auth.service import AuthService
-from app.modules.users.schemas import UserCreate
+from app.modules.users.models import User
+from app.modules.users.schemas import UserCreate, UserInvite, UserRead
+from app.modules.users.service import UserService
 from app.shared.locale import RequestLocale
+from app.shared.permissions import Permission
 
 router = APIRouter(prefix="/auth", tags=["auth"], route_class=DishkaRoute)
+# Invites and password emails need auth's tokens, so these two `/users` routes live here: no module cycle.
+accounts_router = APIRouter(prefix="/users", tags=["users"], route_class=DishkaRoute)
+
+UserId = Annotated[uuid.UUID, Path(alias="userId")]
+CanManage = Annotated[User, require_permission(Permission.USERS_MANAGE)]
 
 
 @router.post(
@@ -98,3 +107,31 @@ async def change_password(
     data: ChangePasswordRequest, user: CurrentUser, auth: FromDishka[AuthService]
 ) -> None:
     await auth.change_password(user, data.current_password, data.new_password)
+
+
+@accounts_router.post("", status_code=status.HTTP_201_CREATED)
+async def invite_user(
+    data: UserInvite,
+    _: CanManage,
+    service: FromDishka[UserService],
+    auth: FromDishka[AuthService],
+    locale: RequestLocale,
+) -> UserRead:
+    """Open an account and email the person a link to set their password."""
+    user = await service.invite(data)
+    await auth.forgot_password(user.email, locale)
+    return UserRead.model_validate(user)
+
+
+@accounts_router.post("/{userId}/password-email", status_code=status.HTTP_204_NO_CONTENT)
+async def send_user_password_email(
+    user_id: UserId,
+    _: CanManage,
+    service: FromDishka[UserService],
+    auth: FromDishka[AuthService],
+    locale: RequestLocale,
+) -> None:
+    """Send the set-password link again (lost email, forgotten password)."""
+    user = await service.get(user_id)
+    if user is not None:
+        await auth.forgot_password(user.email, locale)

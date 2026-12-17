@@ -4,16 +4,8 @@ Templates live in the backend (the API sends the email, not the frontend), so th
 strings are plain Python.
 """
 
-from dataclasses import dataclass
-
+from app.core.mail import EmailTemplate
 from app.shared.locale import Locale
-
-
-@dataclass(frozen=True, slots=True)
-class EmailTemplate:
-    subject: str
-    text: str
-    html: str
 
 
 def verification_email(token: str, locale: Locale, url: str) -> EmailTemplate:

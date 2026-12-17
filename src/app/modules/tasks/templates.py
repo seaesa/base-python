@@ -1,6 +1,8 @@
 """Email copy for the tasks module."""
 
-from app.modules.auth.templates import EmailTemplate
+from html import escape
+
+from app.core.mail import EmailTemplate
 
 
 def due_soon_email(title: str, link: str) -> EmailTemplate:
@@ -8,5 +10,5 @@ def due_soon_email(title: str, link: str) -> EmailTemplate:
     return EmailTemplate(
         subject=f"Due soon: {title}",
         text=f"Your task “{title}” is due within a day.\n\n{link}",
-        html=f'<p>Your task <a href="{link}">{title}</a> is due within a day.</p>',
+        html=f'<p>Your task <a href="{escape(link)}">{escape(title)}</a> is due within a day.</p>',
     )

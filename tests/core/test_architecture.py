@@ -28,6 +28,85 @@ def test_modules_do_not_import_other_modules_repositories() -> None:
     assert not violations, "Use the other module's service instead:\n" + "\n".join(violations)
 
 
+# Which modules each module may import. A new edge is a design decision, so it is written here and
+# reviewed. Edges point one way only: a module that needs to talk back takes a callback or a job.
+MODULE_DEPS: dict[str, set[str]] = {
+    "auth": {"users"},
+    "files": {"users"},
+    "health": set(),
+    "tasks": {"users"},
+    "users": set(),
+}
+# The request guard every router uses, like a framework dependency.
+SHARED_SURFACE = {"app.modules.auth.dependencies"}
+
+
+def _module_dirs() -> set[str]:
+    return {p.name for p in MODULES_DIR.iterdir() if (p / "__init__.py").exists()}
+
+
+def _imports(path: Path) -> Iterator[str]:
+    for node in ast.walk(ast.parse(path.read_text())):
+        if isinstance(node, ast.ImportFrom) and node.module:
+            yield node.module
+
+
+def test_every_module_declares_its_dependencies() -> None:
+    assert set(MODULE_DEPS) == _module_dirs(), "List each module in MODULE_DEPS"
+
+
+def test_modules_only_use_the_modules_they_declare() -> None:
+    violations = []
+    for path in MODULES_DIR.glob(
+        "*/**/*.py"
+    ):  # the registry (`modules/__init__.py`) composes them all
+        own = path.relative_to(MODULES_DIR).parts[0]
+        for module in _imports(path):
+            parts = module.split(".")
+            if parts[:2] != ["app", "modules"] or len(parts) < 3 or parts[2] == own:
+                continue
+            if parts[2] not in MODULE_DEPS.get(own, set()) and module not in SHARED_SURFACE:
+                violations.append(f"{path.relative_to(MODULES_DIR)}: {module}")
+    assert not violations, "Declare the edge in MODULE_DEPS or go through an allowed module:\n" + (
+        "\n".join(violations)
+    )
+
+
+def _owned_models() -> dict[str, str]:
+    """Model class name -> the module whose models.py defines it."""
+    return {
+        node.name: path.parent.name
+        for path in MODULES_DIR.glob("*/models.py")
+        for node in ast.parse(path.read_text()).body
+        if isinstance(node, ast.ClassDef)
+    }
+
+
+def _names(node: ast.AST) -> Iterator[str]:
+    for child in ast.walk(node):
+        if isinstance(child, ast.Name):
+            yield child.id
+
+
+def test_only_the_owning_module_queries_or_creates_its_rows() -> None:
+    """Another module may hold a `User` it was given, but reads and writes go through users' service."""
+    owners = _owned_models()
+    violations = []
+    for path in MODULES_DIR.rglob("*.py"):
+        own = path.relative_to(MODULES_DIR).parts[0]
+        for node in ast.walk(ast.parse(path.read_text())):
+            if not isinstance(node, ast.Call):
+                continue
+            callee = node.func.id if isinstance(node.func, ast.Name) else None
+            used = {callee} | {name for arg in node.args for name in _names(arg)}
+            foreign = {name for name in used if name in owners and owners[name] != own}
+            if foreign:
+                violations.append(
+                    f"{path.relative_to(MODULES_DIR)}:{node.lineno} {sorted(foreign)}"
+                )
+    assert not violations, "Call the owning module's service instead:\n" + "\n".join(violations)
+
+
 def test_only_services_commit() -> None:
     """Repositories flush and routers delegate; the service owns the transaction boundary."""
     violations = [

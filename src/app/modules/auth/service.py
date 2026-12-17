@@ -7,6 +7,7 @@ from redis.asyncio import Redis
 
 from app.core.config import Settings
 from app.core.exceptions import AppError, ConflictError, ForbiddenError, UnauthorizedError
+from app.core.mail import EmailTemplate
 from app.core.security import (
     OneShotTokenType,
     TokenClaims,
@@ -15,11 +16,7 @@ from app.core.security import (
     verify_password_async,
 )
 from app.modules.auth.schemas import LoginRequest, TokenPair
-from app.modules.auth.templates import (
-    EmailTemplate,
-    reset_password_email,
-    verification_email,
-)
+from app.modules.auth.templates import reset_password_email, verification_email
 from app.modules.users.models import User
 from app.modules.users.schemas import UserCreate
 from app.modules.users.service import UserService

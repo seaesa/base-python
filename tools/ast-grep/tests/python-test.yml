@@ -25,3 +25,23 @@ valid:
 invalid:
   - 'raise HTTPException(status_code=404)'
   - 'raise ValueError("bad")'
+---
+id: no-side-effect-before-commit
+valid:
+  - |
+    async def remind(self):
+        await self.session.commit()
+        send_email.delay(to, subject, text, html)
+  - |
+    def notify():
+        send_email.delay(to, subject, text, html)
+invalid:
+  - |
+    async def remind(self):
+        send_email.delay(to, subject, text, html)
+        await self.session.commit()
+  - |
+    async def create(self):
+        if is_new:
+            send_email.delay(to, subject, text, html)
+        await self.session.commit()

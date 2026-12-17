@@ -45,3 +45,25 @@ rule:
   pattern: raise $ERR($$$)
 constraints:
   ERR: { regex: ^(HTTPException|Exception|RuntimeError|ValueError)$ }
+---
+id: no-side-effect-before-commit
+language: python
+severity: error
+message: A job or email queued before commit() goes out even when the commit fails. Queue it after the commit.
+note: Commit, then call `send_email.delay(...)` (see TasksService.remind_due).
+files: [src/**/*.py]
+rule:
+  any:
+    - kind: expression_statement
+    - kind: if_statement
+    - kind: for_statement
+    - kind: with_statement
+  has:
+    stopBy: end
+    kind: call
+    has:
+      field: function
+      regex: '\.(delay|apply_async|kiq|send)$'
+  precedes:
+    stopBy: end
+    regex: '\.commit\(\)'

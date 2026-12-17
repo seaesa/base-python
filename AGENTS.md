@@ -49,7 +49,14 @@ missing from the layer contract. `deptry` fails on undeclared or unused dependen
 ## Rules
 
 - **Transactions:** repositories `flush()`; a service commits once per use case. Side effects
-  (Celery `.delay()`, email) go after the commit: a rollback cannot un-send.
+  (Celery `.delay()`, email) go after the commit: a rollback cannot un-send (ast-grep
+  `no-side-effect-before-commit`).
+- **Module boundaries:** `MODULE_DEPS` in `tests/core/test_architecture.py` lists which modules each
+  module may import; a new edge is a reviewed change, and edges point one way (no cycles). Only the
+  module whose `models.py` defines a table queries or creates its rows; others hold a `User` they
+  were given and call the owner's service.
+- **Record access:** `tests/core/test_record_access.py` calls every route with a `{param}` as another
+  user and expects 403/404. A new kind of id needs a fixture there, or the test fails.
 - **Errors:** raise `NotFoundError`, `ConflictError`, `ForbiddenError`… or an `AppError` subclass
   with an `ErrorCode` member (clients translate by code). Pass `field="camelCaseField"` when the
   error belongs to one input. Someone else's row answers 404 like a missing one.
@@ -90,7 +97,8 @@ missing from the layer contract. `deptry` fails on undeclared or unused dependen
 ## Adding a module
 
 1. `modules/<name>/` with models, schemas, repository, service, provider, router.
-2. Register provider and router in `modules/__init__.py`; add the module to the import-linter layers.
+2. Register provider and router in `modules/__init__.py`; add the module to the import-linter layers
+   and its allowed dependencies to `MODULE_DEPS`.
 3. `uv run alembic revision --autogenerate -m "<change>"`, review, `uv run alembic upgrade head`.
 4. Tests in `tests/modules/<name>/` for the business rules.
 5. `mise run openapi` and commit `openapi.json`.
