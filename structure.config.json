@@ -1,0 +1,48 @@
+{
+  "allow": [
+    {
+      "files": "{.dockerignore,.env.development,.env.test,.gitignore,.python-version,.squawk.toml,AGENTS.md,CLAUDE.md,README.md,Dockerfile,_typos.toml,alembic.ini,compose.yaml,env.config.json,lefthook.yml,mise.toml,openapi.json,pyproject.toml,structure.config.json,uv.lock}",
+      "why": "repo root: tool configs, the published contract and the docs entry points"
+    },
+    { "files": ".github/workflows/*.yml", "why": "CI" },
+    { "files": ".claude/settings.json", "why": "agent hooks: lint the edited file, list new surface" },
+    { "files": "docs/*.md", "why": "docs for API clients and maintainers" },
+    { "files": "scripts/{*.sql,*.py}", "why": "local database bootstrap and the OpenAPI export" },
+    { "files": "tools/{lint,agent}/*.{mjs,sh}", "why": "repo checks and agent hooks" },
+    { "files": "migrations/{env.py,script.py.mako,versions/*.py}", "why": "Alembic migrations" },
+    { "files": "src/app/{__init__,main,worker,cli}.py", "why": "the package, its entry points and the CLI" },
+    { "files": "src/app/core/*.py", "why": "infrastructure every module uses (database, auth, storage, mail, ...)" },
+    { "files": "src/app/shared/*.py", "why": "domain-neutral pieces shared by modules (pagination, permissions)" },
+    { "files": "src/app/shared/rbac/{model.conf,policy.csv}", "why": "the role → permission policy" },
+    { "files": "src/app/modules/__init__.py", "why": "registers every module's router and provider" },
+    {
+      "files": "src/app/modules/*/{__init__,router,schemas,service,repository,models,provider,dependencies,tasks,templates,policy}.py",
+      "why": "a feature module: router, schemas, service, repository, models, DI provider, Celery tasks, emails"
+    },
+    { "files": "tests/{__init__,conftest,modules/__init__}.py", "why": "pytest setup" },
+    { "files": "tests/{core,support}/*.py", "why": "tests of the core layer, and test helpers" },
+    { "files": "tests/modules/*/{__init__,test_*}.py", "why": "tests of one feature module" }
+  ],
+  "requires": [
+    {
+      "if": "src/app/modules/<feature>/router.py",
+      "then": "src/app/modules/<feature>/schemas.py",
+      "why": "a router declares its request and response models in the module's schemas"
+    },
+    {
+      "if": "tests/modules/<feature>/__init__.py",
+      "then": "src/app/modules/<feature>/__init__.py",
+      "why": "module tests mirror a module that exists"
+    }
+  ],
+  "forbid": [
+    {
+      "files": "{src,tests}/**/{utils,helpers,helper,misc,common,shared_utils}.py",
+      "why": "name a file after what it holds"
+    },
+    {
+      "files": "src/app/modules/*/*/**",
+      "why": "a module is flat; a bigger area is its own module"
+    }
+  ]
+}

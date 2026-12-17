@@ -77,6 +77,14 @@ missing from the layer contract. `deptry` fails on undeclared or unused dependen
   optional Sentry (`SENTRY_DSN`). `/health/live` (liveness) and `/health` (readiness, 503 until Postgres and Redis answer).
 - **One library per problem:** banned alternatives are listed under `banned-api` in
   `pyproject.toml`.
+- **Placement:** a file sits where `structure.config.json` allows it: a module is flat
+  (`router, schemas, service, repository, models, provider, tasks, templates`), a router needs its
+  `schemas.py`, `tests/modules/<m>/` mirrors a module that exists, no `utils`/`helpers`.
+- **Public routes:** `tests/core/test_openapi.py` lists every operation reachable without a token;
+  a new public route fails it until the list is updated on purpose.
+- **One way per job:** before adding a function, constant or file, look for the one that exists;
+  the Stop hook (`tools/agent/review-new-surface.mjs`) lists new surface once per session and the
+  PostToolUse hook lints each edited file. Duplicated blocks fail `lint:layout` (pylint).
 
 ## Adding a module
 
@@ -98,7 +106,8 @@ mise run check                              # everything CI runs
 ```
 
 `mise run check` = ruff (format + strict rules) · mypy --strict · import-linter layers · deptry ·
-gitleaks · typos · hadolint · shellcheck · actionlint · alembic check + squawk (safe migrations) ·
+file layout · env documented (`env-check`) · duplicated code · gitleaks · typos · hadolint ·
+shellcheck · actionlint · zizmor (workflow security) · alembic check + squawk (safe migrations) ·
 openapi.json current + oasdiff breaking vs `main` · pytest with 85% branch coverage.
 `mise run audit` checks the locked dependencies for known CVEs (CI runs both).
 

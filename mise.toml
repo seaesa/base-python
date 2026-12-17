@@ -1,6 +1,7 @@
 # Every tool and command this repo needs, pinned. `mise install`, then `mise run check`.
 [tools]
 python = "3.13"
+node = "26.13.0" # runs the repo checks in tools/lint (no npm packages)
 uv = "0.13.15"
 lefthook = "2.3.3"
 gitleaks = "8.30.1"
@@ -37,6 +38,15 @@ run = [
   "hadolint Dockerfile",
   "git ls-files -z '*.sh' | xargs -0 -r shellcheck",
   "actionlint",
+  "uv run zizmor --offline --min-severity low .github",
+]
+
+[tasks."lint:layout"]
+description = "File placement, env documented, duplicated code"
+run = [
+  "node tools/lint/structure.mjs",
+  "node tools/lint/env-check.mjs",
+  "uv run pylint --disable=all --enable=duplicate-code --min-similarity-lines=6 src tests",
 ]
 
 [tasks."db:check"]
@@ -74,4 +84,4 @@ run = "uv run pytest --cov"
 
 [tasks.check]
 description = "Everything CI runs"
-depends = ["lint:py", "typecheck", "lint:arch", "lint:repo", "db:check", "openapi:check", "test"]
+depends = ["lint:py", "typecheck", "lint:arch", "lint:layout", "lint:repo", "db:check", "openapi:check", "test"]
