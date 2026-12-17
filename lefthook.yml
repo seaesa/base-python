@@ -22,9 +22,7 @@ pre-commit:
 commit-msg:
   jobs:
     - name: conventional commit
-      run: |
-        head -1 {1} | grep -Eq '^(feat|fix|refactor|perf|test|docs|build|ci|chore|revert)(\([a-z0-9-]+\))?!?: .{1,90}$' \
-          || { echo "Use a Conventional Commit header (type(scope): summary, 100 characters at most)."; exit 1; }
+      run: uv run python scripts/commit_msg.py {1}
 
 pre-push:
   jobs:

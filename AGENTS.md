@@ -125,6 +125,8 @@ CI also runs `mise run test:diff` (changed lines ≥ 90% covered, on PRs), `mise
 (schemathesis over every operation of the live OpenAPI: no 5xx, responses match the contract;
 a check is turned off per operation with its reason in `schemathesis.toml`, never globally) and
 `mise run audit` (known CVEs). `mise run mutate` (mutmut) runs weekly (`mutation.yml`).
+Commit headers follow Conventional Commits; `scripts/commit_msg.py` (commit-msg hook) takes a scope only from
+the repo areas or a package under `src/app` and `src/app/modules`, header 100 characters at most.
 
 Errors are RFC 9457 problem details; the HTTP contract clients rely on is `docs/api-conventions.md`.
 
