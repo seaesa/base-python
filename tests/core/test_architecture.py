@@ -10,6 +10,7 @@ import tokenize
 import tomllib
 from collections.abc import Iterator
 from pathlib import Path
+from typing import NamedTuple
 
 MODULES_DIR = Path(__file__).resolve().parents[2] / "src/app/modules"
 
@@ -72,23 +73,65 @@ def test_modules_only_use_the_modules_they_declare() -> None:
     )
 
 
-def _owned_models() -> dict[str, str]:
-    """Model class name -> the module whose models.py defines it."""
-    return {
-        node.name: path.parent.name
+class _Table(NamedTuple):
+    module: str
+    name: str
+    relations: dict[str, str]
+
+
+def _tables() -> dict[str, _Table]:
+    """Each ORM model: its module, SQL table name and relationship attributes -> target model."""
+    found = {
+        node.name: (path.parent.name, node)
         for path in MODULES_DIR.glob("*/models.py")
         for node in ast.parse(path.read_text()).body
         if isinstance(node, ast.ClassDef) and _is_table(node)
+    }
+    return {
+        model: _Table(module, _table_name(node), _relations(node, set(found)))
+        for model, (module, node) in found.items()
     }
 
 
 def _is_table(node: ast.ClassDef) -> bool:
     """An ORM table (it sets `__tablename__`), not an enum or value type kept in models.py."""
-    return any(
-        isinstance(stmt, ast.Assign)
-        and any(isinstance(t, ast.Name) and t.id == "__tablename__" for t in stmt.targets)
-        for stmt in node.body
-    )
+    return _table_name(node) != ""
+
+
+def _table_name(node: ast.ClassDef) -> str:
+    for stmt in node.body:
+        if (
+            isinstance(stmt, ast.Assign)
+            and any(isinstance(t, ast.Name) and t.id == "__tablename__" for t in stmt.targets)
+            and isinstance(stmt.value, ast.Constant)
+        ):
+            return str(stmt.value.value)
+    return ""
+
+
+def _relations(node: ast.ClassDef, models: set[str]) -> dict[str, str]:
+    """`owner: Mapped["User"] = relationship(...)` -> {"owner": "User"}."""
+    relations = {}
+    for stmt in node.body:
+        if not (
+            isinstance(stmt, ast.AnnAssign)
+            and isinstance(stmt.target, ast.Name)
+            and isinstance(stmt.value, ast.Call)
+            and _callee(stmt.value) == "relationship"
+        ):
+            continue
+        named = set(_names(stmt.annotation)) | {
+            str(c.value) for c in ast.walk(stmt.annotation) if isinstance(c, ast.Constant)
+        }
+        for target in named & models:
+            relations[stmt.target.id] = target
+    return relations
+
+
+def _callee(call: ast.Call) -> str | None:
+    if isinstance(call.func, ast.Name):
+        return call.func.id
+    return call.func.attr if isinstance(call.func, ast.Attribute) else None
 
 
 def _names(node: ast.AST) -> Iterator[str]:
@@ -97,18 +140,43 @@ def _names(node: ast.AST) -> Iterator[str]:
             yield child.id
 
 
+SQL_TABLE = re.compile(r"\b(?:from|join|into|update)\s+\"?(\w+)", re.IGNORECASE)
+
+
+def _models_used(call: ast.Call, tables: dict[str, _Table]) -> set[str]:
+    """Models a call touches: by name, through a relationship (`joinedload(Task.owner)`, `.join(Task.owner)`), or in raw `text()` SQL."""
+    by_table = {table.name: model for model, table in tables.items()}
+    used = {_callee(call) or ""} | {name for arg in call.args for name in _names(arg)}
+    for arg in call.args:
+        for node in ast.walk(arg):
+            if (
+                isinstance(node, ast.Attribute)
+                and isinstance(node.value, ast.Name)
+                and node.value.id in tables
+            ):
+                used.add(tables[node.value.id].relations.get(node.attr, ""))
+    if _callee(call) == "text":
+        for arg in call.args:
+            for node in ast.walk(arg):
+                if isinstance(node, ast.Constant) and isinstance(node.value, str):
+                    used |= {by_table.get(t.lower(), "") for t in SQL_TABLE.findall(node.value)}
+    return used
+
+
 def test_only_the_owning_module_queries_or_creates_its_rows() -> None:
-    """Another module may hold a `User` it was given, but reads and writes go through users' service."""
-    owners = _owned_models()
+    """Another module may hold a `User` it was given, but reads, joins and writes go through users' service."""
+    tables = _tables()
     violations = []
     for path in MODULES_DIR.rglob("*.py"):
         own = path.relative_to(MODULES_DIR).parts[0]
         for node in ast.walk(ast.parse(path.read_text())):
             if not isinstance(node, ast.Call):
                 continue
-            callee = node.func.id if isinstance(node.func, ast.Name) else None
-            used = {callee} | {name for arg in node.args for name in _names(arg)}
-            foreign = {name for name in used if name in owners and owners[name] != own}
+            foreign = {
+                name
+                for name in _models_used(node, tables)
+                if name in tables and tables[name].module != own
+            }
             if foreign:
                 violations.append(
                     f"{path.relative_to(MODULES_DIR)}:{node.lineno} {sorted(foreign)}"

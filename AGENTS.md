@@ -54,7 +54,10 @@ missing from the layer contract. `deptry` fails on undeclared or unused dependen
 - **Module boundaries:** `MODULE_DEPS` in `tests/core/test_architecture.py` lists which modules each
   module may import; a new edge is a reviewed change, and edges point one way (no cycles). Only the
   module whose `models.py` defines a table queries or creates its rows; others hold a `User` they
-  were given and call the owner's service.
+  were given and call the owner's service. A relationship join (`joinedload(Task.owner)`,
+  `.join(Task.owner)`) or a table in raw `text()` SQL counts as a query. For another module's data,
+  collect ids and call its service once, then join in memory; filter or sort by its columns in the
+  owning module.
 - **Record access:** `tests/core/test_record_access.py` calls every route with a `{param}` as another
   user and expects 403/404. A new kind of id needs a fixture there, or the test fails.
 - **Errors:** raise `NotFoundError`, `ConflictError`, `ForbiddenError`… or an `AppError` subclass
