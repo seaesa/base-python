@@ -4,15 +4,9 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.shared.schemas import Schema
+from app.modules.health.schemas import HealthStatus
 
 router = APIRouter(prefix="/health", tags=["health"], route_class=DishkaRoute)
-
-
-class HealthStatus(Schema):
-    status: str
-    database: bool
-    redis: bool
 
 
 @router.get("/live")
