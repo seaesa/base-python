@@ -1,0 +1,44 @@
+# Local infrastructure for development and tests. Ports are offset (5xxxx) so they never clash
+# with a Postgres or Redis already running on the machine.
+name: base-python
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: app
+      POSTGRES_DB: app
+    ports: ["55432:5432"]
+    volumes:
+      - postgres:/var/lib/postgresql
+      - ./scripts/create-test-db.sql:/docker-entrypoint-initdb.d/create-test-db.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U app"]
+      interval: 2s
+      retries: 30
+
+  redis:
+    image: redis:8-alpine
+    ports: ["56379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  # S3-compatible object storage (the MinIO community image is no longer published).
+  s3:
+    image: rustfs/rustfs:1.0.2
+    environment:
+      RUSTFS_ACCESS_KEY: devaccess
+      RUSTFS_SECRET_KEY: devaccess
+    ports: ["59000:9000", "59001:9001"]
+    volumes: [s3:/data]
+
+  mailpit:
+    image: axllent/mailpit:v1.27
+    ports: ["51025:1025", "58025:8025"]
+
+volumes:
+  postgres:
+  s3:

@@ -1,0 +1,6 @@
+p, member, tasks:write
+p, manager, tasks:read-all
+p, admin, users:read
+p, admin, users:manage
+g, manager, member
+g, admin, manager

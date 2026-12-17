@@ -1,0 +1,77 @@
+# Every tool and command this repo needs, pinned. `mise install`, then `mise run check`.
+[tools]
+python = "3.13"
+uv = "0.13.15"
+lefthook = "2.3.3"
+gitleaks = "8.30.1"
+typos = "1.53.0"
+hadolint = "2.16.1"
+shellcheck = "0.12.0"
+actionlint = "1.7.12"
+"github:oasdiff/oasdiff" = "1.45.0"
+
+[env]
+_.python.venv = { path = ".venv", create = false }
+
+[tasks.format]
+description = "Format code"
+run = "uv run ruff format . && uv run ruff check --fix ."
+
+[tasks."lint:py"]
+description = "Ruff (strict rule set, banned APIs), formatting check"
+run = ["uv run ruff format --check .", "uv run ruff check ."]
+
+[tasks.typecheck]
+description = "mypy --strict over the app and the tests"
+run = "uv run mypy src tests"
+
+[tasks."lint:arch"]
+description = "Layer contracts (import-linter) and declared dependencies (deptry)"
+run = ["uv run lint-imports", "uv run deptry src"]
+
+[tasks."lint:repo"]
+description = "Secrets, typos, Dockerfile, shell scripts, workflows"
+run = [
+  "gitleaks git --no-banner --redact",
+  "typos",
+  "hadolint Dockerfile",
+  "git ls-files -z '*.sh' | xargs -0 -r shellcheck",
+  "actionlint",
+]
+
+[tasks."db:check"]
+description = "Models and migrations agree; migrations are safe on a live table (squawk)"
+run = [
+  "uv run alembic upgrade head",
+  "uv run alembic check",
+  "uv run alembic upgrade head --sql | uv run squawk --config .squawk.toml",
+]
+
+[tasks.openapi]
+description = "Write openapi.json, the contract clients generate from"
+run = "uv run python scripts/export_openapi.py"
+
+[tasks."openapi:check"]
+description = "openapi.json is current, and has no breaking change against the main branch"
+run = '''
+set -eu
+tmp=$(mktemp)
+uv run python scripts/export_openapi.py "$tmp" >/dev/null
+diff -q openapi.json "$tmp" || { echo "openapi.json is stale: run mise run openapi"; exit 1; }
+if git cat-file -e origin/main:openapi.json 2>/dev/null; then
+  git show origin/main:openapi.json > "$tmp"
+  oasdiff breaking "$tmp" openapi.json --fail-on ERR
+fi
+'''
+
+[tasks.audit]
+description = "Known vulnerabilities in the locked dependencies"
+run = "uv export --frozen --no-hashes --no-emit-project | uv run pip-audit --strict -r /dev/stdin"
+
+[tasks.test]
+description = "pytest with coverage against compose.yaml (Postgres, Redis, S3)"
+run = "uv run pytest --cov"
+
+[tasks.check]
+description = "Everything CI runs"
+depends = ["lint:py", "typecheck", "lint:arch", "lint:repo", "db:check", "openapi:check", "test"]

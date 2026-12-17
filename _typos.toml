@@ -1,0 +1,4 @@
+[files]
+extend-exclude = ["uv.lock", "openapi.json", "migrations/versions/*"]
+
+[default.extend-words]

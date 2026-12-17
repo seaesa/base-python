@@ -1,0 +1,107 @@
+# base-python — FastAPI modular monolith
+
+A neutral production backend: REST API + Celery worker from one codebase. Python 3.13, **uv**
+(never pip/poetry), tools pinned in `mise.toml`. Run everything with `uv run …` or `mise run …`.
+
+## Layout
+
+```
+src/app/
+  main.py            create_app(): middleware, error handlers, routers, DI
+  worker.py          Celery app + beat schedule (task packages listed in autodiscover_tasks)
+  cli.py             create-user, set-role, set-password
+  core/              cross-cutting infrastructure, no business logic
+    config.py        Settings (pydantic-settings) + production guards; the only env reader
+    database.py      Base, UUIDPrimaryKeyMixin, TimestampMixin, engine/session factories
+    ioc.py           Dishka container; worker_container.py for Celery tasks
+    exceptions.py    AppError hierarchy (code + optional field), handlers, ERROR_RESPONSES
+    security.py      argon2 hashing, JWT TokenEncoder (access/refresh/one-shot)
+    mail.py          EmailSender: console / smtp / outbox
+    storage.py       ObjectStorage: immutable, SHA-256-addressed objects on S3
+    rate_limit.py    Redis fixed-window limiter, `rate_limit(scope)` dependency
+    request_id.py    X-Request-ID, bound to structlog
+    metrics.py       Prometheus, labelled by route template; observability.py optional Sentry
+  shared/            Schema (camelCase), Page[T], ErrorCode, PageParams, BaseRepository, permissions + rbac/
+  modules/           auth · users · tasks (reference CRUD) · files · health
+    <module>/        models · schemas · repository · service · provider · router · tasks · templates
+migrations/          Alembic (async), date-prefixed files
+tests/               pytest against real Postgres, Redis and S3 (compose.yaml)
+openapi.json         the committed contract; CI fails on breaking changes
+```
+
+## Architecture
+
+```
+router ──► service ──► repository ──► DB        (inside one module)
+             └──► another module's SERVICE      (never its repository or models)
+```
+
+| Layer           | May depend on                                            | Must not                                                   |
+| --------------- | -------------------------------------------------------- | ---------------------------------------------------------- |
+| `router.py`     | its service, `CurrentUser`/`CurrentVerifiedUser`, schemas | touch repositories or the session, hold logic, `HTTPException` |
+| `service.py`    | its repository, `AsyncSession` (commit), other services  | query another module's repository, models or tables        |
+| `repository.py` | its model, `BaseRepository`                              | commit, know HTTP                                          |
+| `models.py`     | `core.database`                                          | `relationship()` across modules (id + FK only)             |
+
+`lint-imports` enforces these layers; `tests/core/test_architecture.py` fails when a module is
+missing from the layer contract. `deptry` fails on undeclared or unused dependencies.
+
+## Rules
+
+- **Transactions:** repositories `flush()`; a service commits once per use case. Side effects
+  (Celery `.delay()`, email) go after the commit: a rollback cannot un-send.
+- **Errors:** raise `NotFoundError`, `ConflictError`, `ForbiddenError`… or an `AppError` subclass
+  with an `ErrorCode` member (clients translate by code). Pass `field="camelCaseField"` when the
+  error belongs to one input. Someone else's row answers 404 like a missing one.
+- **Schemas** inherit `shared.schemas.Schema`; name them `<Entity>Read/Create/Update/Filter`; put
+  constraints on fields. PATCH: a nullable column is `X | None` (null clears it), a required one is
+  wrapped with `reject_null(...)`.
+- **Routers:** `APIRouter(prefix, tags, route_class=DishkaRoute)`, `FromDishka[Service]`, return
+  type annotated, camelCase path params (`Path(alias="taskId")`). operationId = handler name, unique
+  and `verb_noun` (tested).
+- **Pagination:** `PageParams` (`page`, `pageSize` ≤ 100) → `Page[XRead]`, ordered by a total order
+  ending with a unique column and backed by an index. `CursorParams` only for append-only feeds.
+- **Access control:** check permissions, never roles. Add a `Permission`, grant it in
+  `shared/rbac/policy.csv` (member < manager < admin), guard with
+  `Depends(require_permission(Permission.X))`. Owned data is still filtered by owner in the service.
+- **Background work:** Celery tasks in `<module>/tasks.py`, listed in `worker.py`; periodic jobs in
+  `beat_schedule`. Tasks are idempotent and run eagerly in tests.
+- **Email:** render a template, then `send_email.delay(...)`; tests read `OutboxEmailSender.messages`.
+- **Files:** upload through `files` (size cap `MAX_UPLOAD_BYTES`, type allow-list), download through a
+  short-lived signed URL; the API never streams file bytes.
+- **Configuration:** a field on `Settings`, the development value in `.env.development` (and
+  `.env.test`). Never read `os.environ`.
+- **Migrations** must be safe on a live table: nullable or server-default columns, indexes
+  `CONCURRENTLY` in their own migration, batched backfills. `env.py` sets `lock_timeout`.
+- **Observability:** `structlog` only, request id bound by middleware, `/metrics` for Prometheus,
+  optional Sentry (`SENTRY_DSN`). `/health/live` (liveness) and `/health` (readiness, 503 until Postgres and Redis answer).
+- **One library per problem:** banned alternatives are listed under `banned-api` in
+  `pyproject.toml`.
+
+## Adding a module
+
+1. `modules/<name>/` with models, schemas, repository, service, provider, router.
+2. Register provider and router in `modules/__init__.py`; add the module to the import-linter layers.
+3. `uv run alembic revision --autogenerate -m "<change>"`, review, `uv run alembic upgrade head`.
+4. Tests in `tests/modules/<name>/` for the business rules.
+5. `mise run openapi` and commit `openapi.json`.
+
+## Commands
+
+```bash
+mise install && lefthook install   # pinned tools; hooks: secrets, ruff, typos before commit, check before push
+docker compose up -d --wait   # Postgres, Redis, S3 (RustFS), Mailpit
+uv sync && uv run alembic upgrade head
+uv run fastapi dev src/app/main.py         # http://localhost:8000/docs
+uv run celery -A app.worker worker -B -l info
+mise run check                              # everything CI runs
+```
+
+`mise run check` = ruff (format + strict rules) · mypy --strict · import-linter layers · deptry ·
+gitleaks · typos · hadolint · shellcheck · actionlint · alembic check + squawk (safe migrations) ·
+openapi.json current + oasdiff breaking vs `main` · pytest with 85% branch coverage.
+`mise run audit` checks the locked dependencies for known CVEs (CI runs both).
+
+Errors are RFC 9457 problem details; the HTTP contract clients rely on is `docs/api-conventions.md`.
+
+Done = `mise run check` green.
