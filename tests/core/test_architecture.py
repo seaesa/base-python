@@ -78,8 +78,17 @@ def _owned_models() -> dict[str, str]:
         node.name: path.parent.name
         for path in MODULES_DIR.glob("*/models.py")
         for node in ast.parse(path.read_text()).body
-        if isinstance(node, ast.ClassDef)
+        if isinstance(node, ast.ClassDef) and _is_table(node)
     }
+
+
+def _is_table(node: ast.ClassDef) -> bool:
+    """An ORM table (it sets `__tablename__`), not an enum or value type kept in models.py."""
+    return any(
+        isinstance(stmt, ast.Assign)
+        and any(isinstance(t, ast.Name) and t.id == "__tablename__" for t in stmt.targets)
+        for stmt in node.body
+    )
 
 
 def _names(node: ast.AST) -> Iterator[str]:
