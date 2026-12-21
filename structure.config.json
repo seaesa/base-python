@@ -1,7 +1,7 @@
 {
   "allow": [
     {
-      "files": "{.dockerignore,.env.development,.env.test,.gitignore,.python-version,.squawk.toml,AGENTS.md,CLAUDE.md,README.md,Dockerfile,_typos.toml,alembic.ini,compose.yaml,env.config.json,lefthook.yml,mise.toml,openapi.json,openapi.breaking-ignore,pyproject.toml,schemathesis.toml,sgconfig.yml,structure.config.json,uv.lock}",
+      "files": "{.dockerignore,.env.development,.env.test,.gitignore,.python-version,.squawk.toml,AGENTS.md,CLAUDE.md,README.md,Dockerfile,_typos.toml,alembic.ini,compose.yaml,env.config.json,lefthook.yml,mise.toml,openapi.json,openapi.breaking-ignore,pyproject.toml,renovate.json,schemathesis.toml,sgconfig.yml,structure.config.json,uv.lock}",
       "why": "repo root: tool configs, the published contract and the docs entry points"
     },
     {
