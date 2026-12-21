@@ -1,8 +1,8 @@
 """initial schema
 
-Revision ID: fce28ed46911
+Revision ID: 6381303cdb7e
 Revises:
-Create Date: 2026-12-17 09:36:54.187771
+Create Date: 2026-12-21 16:56:17.285558
 
 """
 
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 from alembic import op
 
 # revision identifiers, used by Alembic.
-revision: str = "fce28ed46911"
+revision: str = "6381303cdb7e"
 down_revision: str | Sequence[str] | None = None
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
@@ -31,6 +31,7 @@ def upgrade() -> None:
         sa.Column("email_verified_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("last_seen_at", sa.DateTime(timezone=True), nullable=True),
         sa.Column("token_version", sa.Integer(), server_default="0", nullable=False),
+        sa.Column("locale", sa.String(length=8), server_default="en", nullable=False),
         sa.Column("id", sa.Uuid(), nullable=False),
         sa.Column(
             "created_at",
