@@ -128,6 +128,8 @@ CI also runs `mise run test:diff` (changed lines ≥ 90% covered, on PRs), `mise
 (schemathesis over every operation of the live OpenAPI: no 5xx, responses match the contract;
 a check is turned off per operation with its reason in `schemathesis.toml`, never globally) and
 `mise run audit` (known CVEs). `mise run mutate` (mutmut) runs weekly (`mutation.yml`).
+`mise run load` (k6, `scripts/load.js`, the same script for base-nest and base-python) hits a running
+build at `BASE_URL`: 20 users for 30 s must stay under p95 200 ms with < 1% errors.
 Commit headers follow Conventional Commits; `scripts/commit_msg.py` (commit-msg hook) takes a scope only from
 the repo areas or a package under `src/app` and `src/app/modules`, header 100 characters at most.
 

@@ -1,5 +1,6 @@
 # Every tool and command this repo needs, pinned. `mise install`, then `mise run check`.
 [tools]
+k6 = "2.4.0"
 python = "3.13"
 node = "26.13.0" # runs the repo checks in tools/lint (no npm packages)
 uv = "0.13.15"
@@ -93,6 +94,10 @@ run = "uv run pytest --cov --cov-report=xml"
 [tasks."test:diff"]
 description = "Lines changed against origin/main are covered (run after test)"
 run = "uv run diff-cover coverage.xml --compare-branch=origin/main --fail-under=90"
+
+[tasks.load]
+description = "k6 load smoke against a running API (BASE_URL): p95 < 200 ms, < 1% errors"
+run = "k6 run scripts/load.js"
 
 [tasks.fuzz]
 description = "Fuzz every operation from openapi (schemathesis): no 5xx, responses match it"

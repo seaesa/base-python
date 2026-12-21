@@ -17,7 +17,7 @@
       "why": "docs for API clients and maintainers"
     },
     {
-      "files": "scripts/{*.sql,*.py,*.sh}",
+      "files": "scripts/{*.js,*.sql,*.py,*.sh}",
       "why": "local database bootstrap, the OpenAPI export and the contract fuzzer"
     },
     {
