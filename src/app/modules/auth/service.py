@@ -154,7 +154,7 @@ class AuthService:
         token, _, _ = self.tokens.encode_one_shot(
             str(user.id), "password_reset", version=user.token_version
         )
-        self._send(
+        await self._send(
             user.email, reset_password_email(token, locale, self.settings.reset_password_url)
         )
 
@@ -196,13 +196,15 @@ class AuthService:
         token, _, _ = self.tokens.encode_one_shot(
             str(user.id), "email_verify", version=user.token_version
         )
-        self._send(user.email, verification_email(token, locale, self.settings.verify_email_url))
+        await self._send(
+            user.email, verification_email(token, locale, self.settings.verify_email_url)
+        )
 
     @staticmethod
-    def _send(to: str, template: RenderedEmail) -> None:
+    async def _send(to: str, template: RenderedEmail) -> None:
         """Hand the email to the worker: a slow or failing SMTP server must not fail the request."""
 
-        send_email.delay(to, template.subject, template.text, template.html)
+        await send_email.kiq(to, template.subject, template.text, template.html)
 
     async def _consume(self, jti: str, family: str) -> int:
         result = await cast(
@@ -224,7 +226,7 @@ class AuthService:
 
     async def _revoke_user_families(self, user_id: uuid.UUID) -> None:
         key = self._families_key(user_id)
-        members = await cast(Awaitable[set[bytes | str]], self.redis.smembers(key))  # pyright: ignore[reportUnknownMemberType] -- redis-py stubs; the members are family ids
+        members = await self.redis.smembers(key)
         families = {family.decode() if isinstance(family, bytes) else family for family in members}
         if families:
             ttl = self.tokens.refresh_ttl

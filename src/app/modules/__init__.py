@@ -1,7 +1,8 @@
 """Module registry.
 
 Adding a module = create `app/modules/<name>/` (models, schemas, repository, service, provider,
-router, tasks) and register it below. Celery task packages are listed in `app/worker.py`.
+router, tasks) and register it below. A `tasks.py` is also added to
+the `worker` command in `mise.toml` (and to `scheduler` when it holds a scheduled task).
 """
 
 from fastapi import APIRouter

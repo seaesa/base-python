@@ -1,23 +1,18 @@
-"""Celery jobs of the tasks module."""
+"""Background jobs of the tasks module."""
 
 import structlog
 from dishka import AsyncContainer
 
-from app.core.worker_container import run_async
+from app.broker import WorkerContainer, broker
 from app.modules.tasks.service import TaskService
-from app.worker import celery_app
 
 logger = structlog.get_logger(__name__)
 
 
-async def _remind(container: AsyncContainer) -> int:
-    async with container() as request:
-        service = await request.get(TaskService)
-        return await service.remind_due()
-
-
-@celery_app.task
-def remind_due_tasks() -> None:
-    """Hourly (see `beat_schedule`): email owners of open tasks due within a day."""
-    sent = run_async(_remind)
+@broker.task(schedule=[{"cron": "0 * * * *"}])
+async def remind_due_tasks(container: AsyncContainer = WorkerContainer) -> None:
+    """Hourly: email owners of open tasks due within a day."""
+    async with container() as scope:
+        service = await scope.get(TaskService)
+        sent = await service.remind_due()
     logger.info("task_reminders_sent", count=sent)

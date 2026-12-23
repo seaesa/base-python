@@ -2,7 +2,7 @@
 
 FastAPI modular monolith to start a backend from: auth (JWT, email verification, password reset),
 role-based permissions, users admin, a reference `tasks` CRUD module with page-based pagination,
-file uploads to S3, email through Celery, Prometheus metrics, structured logs and strict tooling.
+file uploads to S3, background jobs on taskiq, Prometheus metrics, structured logs and strict tooling.
 
 ```bash
 mise install

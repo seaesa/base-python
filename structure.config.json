@@ -29,8 +29,8 @@
       "why": "Alembic migrations"
     },
     {
-      "files": "src/app/{__init__,main,worker,cli}.py",
-      "why": "the package, its entry points and the CLI"
+      "files": "src/app/{__init__,main,broker,worker,cli}.py",
+      "why": "the package, its entry points, the task queue and the CLI"
     },
     {
       "files": "src/app/core/*.py",
@@ -54,7 +54,7 @@
     },
     {
       "files": "src/app/modules/*/{__init__,router,schemas,service,repository,models,provider,dependencies,tasks,templates,policy}.py",
-      "why": "a feature module: router, schemas, service, repository, models, DI provider, Celery tasks, emails"
+      "why": "a feature module: router, schemas, service, repository, models, DI provider, background tasks, emails"
     },
     {
       "files": "tests/{__init__,conftest,modules/__init__}.py",

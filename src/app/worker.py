@@ -1,46 +1,25 @@
-import os
-import sys
+"""Entry points of the background processes, `mise run worker` and `mise run scheduler`.
 
-from celery import Celery
-from celery.schedules import crontab
+A new `tasks.py` is added to those commands in `mise.toml`. The worker acks a message only after
+the task ran (`--ack-type when_executed`), so a crashed worker's messages go to another one after
+the stream's idle timeout. The scheduler queues the tasks that carry a `schedule`: run exactly one.
+"""
 
-from app.core.config import get_settings
+from taskiq import TaskiqEvents, TaskiqScheduler, TaskiqState
+from taskiq.schedule_sources import LabelScheduleSource
 
-# On platforms where billiard starts pool processes with `spawn` (macOS on Python 3.12+,
-# Windows) the child never inherits the parent's tracer registry, so every task dies with
-# `ValueError: not enough values to unpack (expected 3, got 0)` in `fast_trace_task`.
-# This flag makes the child rebuild its own optimizations instead of relying on fork.
-if sys.platform == "darwin" or os.name == "nt":
-    os.environ.setdefault(  # noqa: TID251 -- sets a billiard flag, reads no configuration
-        "FORKED_BY_MULTIPROCESSING", "1"
-    )
+from app.broker import broker
+from app.core.worker_container import create_worker_container
 
-settings = get_settings()
+scheduler = TaskiqScheduler(broker, sources=[LabelScheduleSource(broker)])
 
-celery_app = Celery(
-    "app",
-    broker=settings.celery_broker_url,
-    backend=settings.celery_result_backend,
-)
-celery_app.conf.update(
-    task_serializer="json",
-    accept_content=["json"],
-    result_serializer="json",
-    timezone="UTC",
-    enable_utc=True,
-    task_acks_late=True,
-    worker_prefetch_multiplier=1,
-    task_always_eager=settings.environment == "test",
-)
-celery_app.conf.beat_schedule = {
-    "remind-due-tasks": {
-        "task": "app.modules.tasks.tasks.remind_due_tasks",
-        "schedule": crontab(minute=0),
-    },
-}
-celery_app.autodiscover_tasks(
-    [
-        "app.modules.users",
-        "app.modules.tasks",
-    ]
-)
+
+@broker.on_event(TaskiqEvents.WORKER_STARTUP)
+async def _open_container(state: TaskiqState) -> None:
+    """One container per worker process: tasks share its engine and Redis pools."""
+    state.container = create_worker_container()
+
+
+@broker.on_event(TaskiqEvents.WORKER_SHUTDOWN)
+async def _close_container(state: TaskiqState) -> None:
+    await state.container.close()

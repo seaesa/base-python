@@ -31,19 +31,19 @@ valid:
   - |
     async def remind(self):
         await self.session.commit()
-        send_email.delay(to, subject, text, html)
+        await send_email.kiq(to, subject, text, html)
   - |
-    def notify():
-        send_email.delay(to, subject, text, html)
+    async def notify():
+        await send_email.kiq(to, subject, text, html)
 invalid:
   - |
     async def remind(self):
-        send_email.delay(to, subject, text, html)
+        await send_email.kiq(to, subject, text, html)
         await self.session.commit()
   - |
     async def create(self):
         if is_new:
-            send_email.delay(to, subject, text, html)
+            await send_email.kiq(to, subject, text, html)
         await self.session.commit()
 ---
 id: email-html-in-template

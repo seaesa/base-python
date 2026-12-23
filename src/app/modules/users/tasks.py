@@ -1,23 +1,32 @@
-"""The email task needs only the configured sender, so it builds no container: that keeps
-services that queue email free of an import cycle through the worker container."""
+"""Background tasks. Tasks stay thin: dependencies come from the worker container."""
 
 import aiosmtplib
+import stamina
 import structlog
+from dishka import AsyncContainer
 
-from app.core.config import get_settings
-from app.core.mail import EmailMessage, create_email_sender
-from app.core.run_coroutine import run_coroutine
-from app.worker import celery_app
+from app.broker import WorkerContainer, broker
+from app.core.mail import EmailMessage, EmailSender
 
 logger = structlog.get_logger(__name__)
 
 
-@celery_app.task(
-    autoretry_for=(OSError, aiosmtplib.SMTPException), retry_backoff=True, max_retries=5
-)
-def send_email(to: str, subject: str, text: str, html: str | None = None) -> None:
+@broker.task
+async def send_email(
+    to: str,
+    subject: str,
+    text: str,
+    html: str | None = None,
+    container: AsyncContainer = WorkerContainer,
+) -> None:
     """Deliver one transactional email; the transport comes from `EMAIL_BACKEND`."""
     message = EmailMessage(to=to, subject=subject, text=text, html=html)
-    sender = create_email_sender(get_settings())
-    run_coroutine(lambda: sender.send(message))
+    async with container() as scope:
+        sender = await scope.get(EmailSender)
+        # Backoff runs inside the task: the worker is async, so waiting blocks no other task.
+        async for attempt in stamina.retry_context(
+            on=(OSError, aiosmtplib.SMTPException), attempts=5
+        ):
+            with attempt:
+                await sender.send(message)
     logger.info("email_sent", to=to, subject=subject)

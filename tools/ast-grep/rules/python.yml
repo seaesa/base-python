@@ -50,7 +50,7 @@ id: no-side-effect-before-commit
 language: python
 severity: error
 message: A job or email queued before commit() goes out even when the commit fails. Queue it after the commit.
-note: Commit, then call `send_email.delay(...)` (see TasksService.remind_due).
+note: Commit, then call `await send_email.kiq(...)` (see TasksService.remind_due).
 files: [src/**/*.py]
 rule:
   any:

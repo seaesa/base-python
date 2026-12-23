@@ -82,8 +82,8 @@ class ConsoleEmailSender:
 class OutboxEmailSender:
     """Keeps every email in memory; tests read `messages` and call `clear()`.
 
-    The inbox is shared by every instance in the process: under `task_always_eager` the
-    Celery task builds its own container, and its outbox must be the one tests read.
+    The inbox is shared by every instance in the process: the worker has its own container,
+    and its outbox must be the one tests read.
     """
 
     _inbox: ClassVar[list[EmailMessage]] = []

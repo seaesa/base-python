@@ -1,39 +1,59 @@
-"""Verification and reset emails travel through Celery, never inline in the request."""
+"""Verification and reset emails travel through the task queue, never inline in the request."""
 
-from collections.abc import Iterator
 from typing import Any
 
 import pytest
-from celery.signals import task_prerun
 from httpx import AsyncClient
+from taskiq.schedule_sources import LabelScheduleSource
 
-from app.core.mail import OutboxEmailSender
+from app.broker import broker
+from app.core.mail import EmailMessage, OutboxEmailSender
+from app.modules.tasks.tasks import remind_due_tasks
 from app.modules.users.tasks import send_email
 from tests.support.auth import register_verified
 
-TASK_NAME = "app.modules.users.tasks.send_email"
-
 
 @pytest.fixture
-def dispatched() -> Iterator[list[str]]:
-    """Task names Celery actually ran; eager mode runs them inside the request."""
-    names: list[str] = []
+def dispatched(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """Recipients of every queued email; the test broker runs each task inside the request."""
+    recipients: list[str] = []
+    queue = send_email.kiq
 
-    def record(sender: Any = None, task: Any = None, **_: Any) -> None:
-        names.append(task.name)
+    async def record(to: str, *args: Any, **kwargs: Any) -> Any:
+        recipients.append(to)
+        return await queue(to, *args, **kwargs)
 
-    task_prerun.connect(record, weak=False)
-    try:
-        yield names
-    finally:
-        task_prerun.disconnect(record)
+    monkeypatch.setattr(send_email, "kiq", record)
+    return recipients
 
 
-def test_send_email_retries_with_backoff() -> None:
-    assert send_email.max_retries == 5
-    # celery-types omits the autoretry options, so read them as plain attributes.
-    assert getattr(send_email, "retry_backoff", None) is True
-    assert getattr(send_email, "autoretry_for", ())
+async def test_a_failed_delivery_is_retried(
+    monkeypatch: pytest.MonkeyPatch, outbox: OutboxEmailSender
+) -> None:
+    deliver = OutboxEmailSender.send
+    calls: list[EmailMessage] = []
+
+    async def flaky(self: OutboxEmailSender, message: EmailMessage) -> None:
+        calls.append(message)
+        if len(calls) == 1:
+            raise ConnectionRefusedError
+        await deliver(self, message)
+
+    monkeypatch.setattr(OutboxEmailSender, "send", flaky)
+
+    await send_email.kiq("retry@example.com", "Subject", "Body")
+
+    assert len(calls) == 2
+    assert [m.to for m in outbox.messages] == ["retry@example.com"]
+
+
+async def test_the_scheduler_queues_reminders_every_hour() -> None:
+    source = LabelScheduleSource(broker)
+    await source.startup()
+
+    schedules = await source.get_schedules()
+
+    assert [(s.task_name, s.cron) for s in schedules] == [(remind_due_tasks.task_name, "0 * * * *")]
 
 
 async def test_register_dispatches_one_verification_email(
@@ -45,7 +65,7 @@ async def test_register_dispatches_one_verification_email(
     )
 
     assert response.status_code == 201
-    assert dispatched == [TASK_NAME]
+    assert dispatched == ["queued@example.com"]
     assert [m.to for m in outbox.messages] == ["queued@example.com"]
     assert "/verify-email?token=" in outbox.messages[0].text
 
@@ -60,6 +80,6 @@ async def test_forgot_password_dispatches_one_reset_email(
     response = await client.post("/auth/forgot-password", json={"email": "reset@example.com"})
 
     assert response.status_code == 204
-    assert dispatched == [TASK_NAME]
+    assert dispatched == ["reset@example.com"]
     assert [m.to for m in outbox.messages] == ["reset@example.com"]
     assert "/reset-password?token=" in outbox.messages[0].text

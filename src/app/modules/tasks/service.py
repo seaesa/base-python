@@ -86,7 +86,7 @@ class TaskService:
             link = self.settings.task_url.format(id=task.id)
             to = recipients[task.owner_id]
             mail = due_soon_email(task.title, link, to.locale)
-            send_email.delay(to.email, mail.subject, mail.text, mail.html)
+            await send_email.kiq(to.email, mail.subject, mail.text, mail.html)
         return len(reminded)
 
     async def _own(self, task_id: uuid.UUID, actor: User) -> Task:

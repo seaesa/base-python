@@ -10,7 +10,6 @@ dependencies = [
     "asyncpg>=0.32.0",
     "boto3>=1.44.11",
     "botocore>=1.44.11",
-    "celery[redis]>=5.6.3",
     "dishka>=1.10.1",
     "email-validator>=2.3.0",
     "fastapi[standard]>=0.162.0",
@@ -21,13 +20,14 @@ dependencies = [
     "pydantic>=2.12",
     "pydantic-settings>=2.16.2",
     "pyjwt>=2.15.1",
-    # kombu 5.6 (what celery 5.6 requires) caps redis<6.5; only the 5.7 pre-release
-    # lifts that cap, and its RC breaks celery's task handler. Stay on a stable stack.
-    "redis>=6.4,<6.5",
+    "redis>=8.2.0",
     "sentry-sdk[fastapi]>=2.73.0",
     "sqlalchemy[asyncio]>=2.1.6",
+    "stamina>=26.2.0",
     "starlette>=0.50",
     "structlog>=26.1.0",
+    "taskiq>=0.13.0",
+    "taskiq-redis>=1.2.4",
 ]
 
 [build-system]
@@ -41,7 +41,6 @@ dev = [
     "asyncpg-stubs>=0.32.0",
     "basedpyright>=1.40.2",
     "boto3-stubs[s3]>=1.44.11",
-    "celery-types>=0.26.0",
     "deptry>=0.25.1",
     "diff-cover>=11.0.5",
     "httpx>=0.28.1",
@@ -176,7 +175,7 @@ mypy_path = "src"
 exclude = ["migrations/", "mutants/"]
 
 [[tool.mypy.overrides]]
-module = ["celery.*", "casbin", "casbin.*"]
+module = ["casbin", "casbin.*"]
 ignore_missing_imports = true
 
 [[tool.mypy.overrides]]
@@ -311,10 +310,10 @@ paths = ["src", "tests"]
 exclude = ["src/app/generated"]
 min_confidence = 60
 ignore_decorators = [
-  "@router.*", "@app.*", "@*_router.*", "@celery_app.task", "@provide", "@field_validator",
+  "@router.*", "@app.*", "@*_router.*", "@broker.task", "@broker.on_event", "@provide", "@field_validator",
   "@model_validator", "@pytest.fixture", "@*.exception_handler",
 ]
-# Columns and schema fields are data shape, read through the ORM, Pydantic or Celery config.
+# Columns and schema fields are data shape, read through the ORM, or Pydantic.
 ignore_names = [
     "action_url",  # read by app/core/templates/email.*.j2
-    "cls", "model_config", "updated_at", "description", "DOING", "beat_schedule", "S3Client", "repository", "lifespan", "upgrade", "downgrade", "revision", "down_revision", "branch_labels", "depends_on"]
+    "cls", "model_config", "updated_at", "description", "DOING", "scheduler", "S3Client", "repository", "lifespan", "upgrade", "downgrade", "revision", "down_revision", "branch_labels", "depends_on"]

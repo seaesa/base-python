@@ -4,7 +4,9 @@ from contextlib import asynccontextmanager
 from dishka.integrations.fastapi import setup_dishka
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from taskiq import InMemoryBroker
 
+from app.broker import broker
 from app.core.config import Settings, get_settings
 from app.core.exceptions import ERROR_RESPONSES, PROBLEM_JSON, register_exception_handlers
 from app.core.ioc import create_container
@@ -26,7 +28,13 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
+        # The API only queues tasks. The in-memory test broker is started once per test session.
+        queues = not isinstance(broker, InMemoryBroker)
+        if queues:
+            await broker.startup()
         yield
+        if queues:
+            await broker.shutdown()
         await app.state.dishka_container.close()
 
     app = FastAPI(

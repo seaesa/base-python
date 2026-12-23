@@ -46,8 +46,8 @@ class Settings(BaseSettings):
     database_statement_timeout_ms: int = 30_000
 
     redis_url: RedisDsn
-    celery_broker_url: str
-    celery_result_backend: str
+    # Redis for the taskiq queue; usually another database than `redis_url`.
+    task_broker_url: str
 
     jwt_secret: str = Field(min_length=32)
     jwt_algorithm: str = "HS256"

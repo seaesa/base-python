@@ -7,6 +7,7 @@ from collections.abc import AsyncIterator
 
 import asyncpg
 import pytest
+import stamina
 from asgi_lifespan import LifespanManager
 from dishka import AsyncContainer
 from fastapi import FastAPI
@@ -15,7 +16,9 @@ from redis.asyncio import Redis
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import create_async_engine
 
-import app.modules  # noqa: F401 -- registers every module's models on Base.metadata
+import app.modules
+import app.worker  # noqa: F401 -- gives the test broker its container
+from app.broker import broker
 from app.core.config import Settings, get_settings
 from app.core.database import Base
 from app.core.mail import EmailSender, OutboxEmailSender
@@ -49,6 +52,15 @@ async def _schema(settings: Settings) -> AsyncIterator[None]:
         await conn.run_sync(Base.metadata.create_all)
     yield
     await engine.dispose()
+
+
+@pytest.fixture(scope="session", autouse=True)
+async def _task_broker() -> AsyncIterator[None]:
+    """Run tasks in-process, inline with the request that queued them; retries do not wait."""
+    stamina.set_testing(testing=True, attempts=5, cap=True)
+    await broker.startup()
+    yield
+    await broker.shutdown()
 
 
 @pytest.fixture(autouse=True)

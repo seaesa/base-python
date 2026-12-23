@@ -1,6 +1,6 @@
 # base-python — FastAPI modular monolith
 
-A neutral production backend: REST API + Celery worker from one codebase. Python 3.13, **uv**
+A neutral production backend: REST API + taskiq worker from one codebase. Python 3.13, **uv**
 (never pip/poetry), tools pinned in `mise.toml`. Run everything with `uv run …` or `mise run …`.
 
 ## Layout
@@ -8,12 +8,13 @@ A neutral production backend: REST API + Celery worker from one codebase. Python
 ```
 src/app/
   main.py            create_app(): middleware, error handlers, routers, DI
-  worker.py          Celery app + beat schedule (task packages listed in autodiscover_tasks)
+  broker.py          taskiq broker (Redis streams) and WorkerContainer, what a tasks.py imports
+  worker.py          entry points of the worker and the scheduler, with the per-process container
   cli.py             create-user, set-role, set-password
   core/              cross-cutting infrastructure, no business logic
     config.py        Settings (pydantic-settings) + production guards; the only env reader
     database.py      Base, UUIDPrimaryKeyMixin, TimestampMixin, engine/session factories
-    ioc.py           Dishka container; worker_container.py for Celery tasks
+    ioc.py           Dishka container; worker_container.py for the worker and the CLI
     exceptions.py    AppError hierarchy (code + optional field), handlers, ERROR_RESPONSES
     security.py      argon2 hashing, JWT TokenEncoder (access/refresh/one-shot)
     mail.py          EmailSender: console / smtp / outbox
@@ -49,7 +50,7 @@ missing from the layer contract. `deptry` fails on undeclared or unused dependen
 ## Rules
 
 - **Transactions:** repositories `flush()`; a service commits once per use case. Side effects
-  (Celery `.delay()`, email) go after the commit: a rollback cannot un-send (ast-grep
+  (`.kiq()`, email) go after the commit: a rollback cannot un-send (ast-grep
   `no-side-effect-before-commit`).
 - **Module boundaries:** `MODULE_DEPS` in `tests/core/test_architecture.py` lists which modules each
   module may import; a new edge is a reviewed change, and edges point one way (no cycles). Only the
@@ -74,9 +75,11 @@ missing from the layer contract. `deptry` fails on undeclared or unused dependen
 - **Access control:** check permissions, never roles. Add a `Permission`, grant it in
   `shared/rbac/policy.csv` (member < manager < admin), guard with
   `Depends(require_permission(Permission.X))`. Owned data is still filtered by owner in the service.
-- **Background work:** Celery tasks in `<module>/tasks.py`, listed in `worker.py`; periodic jobs in
-  `beat_schedule`. Tasks are idempotent and run eagerly in tests.
-- **Email:** render a template, then `send_email.delay(...)`; tests read `OutboxEmailSender.messages`.
+- **Background work:** taskiq tasks in `<module>/tasks.py`: `@broker.task async def …(…, container:
+  AsyncContainer = WorkerContainer)`, listed in the `worker` command of `mise.toml`. A periodic job
+  adds `schedule=[{"cron": …}]` and is listed in `scheduler` too. Retry with `stamina` inside the
+  task. Tasks are idempotent and run inline in tests.
+- **Email:** render a template, then `await send_email.kiq(...)`; tests read `OutboxEmailSender.messages`.
 - **Files:** upload through `files` (size cap `MAX_UPLOAD_BYTES`, type allow-list), download through a
   short-lived signed URL; the API never streams file bytes.
 - **Configuration:** a field on `Settings`, the development value in `.env.development` (and
@@ -112,7 +115,7 @@ mise install && lefthook install   # pinned tools; hooks: secrets, ruff, typos b
 docker compose up -d --wait   # Postgres, Redis, S3 (RustFS), Mailpit
 uv sync && uv run alembic upgrade head
 uv run fastapi dev src/app/main.py         # http://localhost:8000/docs
-uv run celery -A app.worker worker -B -l info
+mise run worker                             # background jobs; `mise run scheduler` queues the periodic ones
 mise run check                              # everything CI runs
 mise run check:fast                         # the pre-push gate: static checks, no database or network
 ```
